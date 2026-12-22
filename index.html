@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>濟州島雪景之旅 ⛄❄️</title>
+    <title>濟州雪景之旅</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
@@ -120,6 +120,11 @@
 
 <div id="app" class="max-w-md mx-auto bg-[#F7FBFF] min-h-screen shadow-2xl relative flex flex-col border-x-4 border-[#B6CFE7] pb-36">
 
+    <!-- 複製成功提示 -->
+    <div v-if="toastMessage" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#273852]/90 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg border border-sky-300/60">
+        {{ toastMessage }}
+    </div>
+
     <!-- 右上角分享按鈕 -->
     <div class="absolute top-4 right-4 z-40">
         <button @click="copyShareLink" class="bg-sky-500 hover:bg-sky-600 text-white w-11 h-11 rounded-full flex items-center justify-center transform active:scale-95 transition cursor-pointer border-2 border-white shadow-md">
@@ -129,9 +134,9 @@
 
     <!-- 頂部雪景橫幅（雲端同步完成前不渲染圖片，避免重新整理殘影） -->
     <div class="w-full h-[310px] relative overflow-hidden bg-[#D7ECFC] border-b-2 border-[#B6CFE7]">
-        <img v-if="isCloudLoaded" :src="bannerImage || defaultBannerImage" alt="濟州島雪景橫幅" class="w-full h-full object-cover object-center">
+        <img v-if="isCloudLoaded" :src="bannerImage || defaultBannerImage" alt="濟州雪景之旅橫幅" class="w-full h-full object-cover object-center">
 
-        <div class="absolute inset-x-0 bottom-0 bg-[#273852]/65 px-5 py-2.5 text-white">
+        <div class="absolute inset-x-0 bottom-0 bg-[#273852]/65 px-5 py-3 text-white">
             <div class="flex items-center gap-2">
                 <input ref="titleInputRef" type="text" v-model="tripTitle" @change="updateCloudData" class="bg-transparent font-bold text-lg border-b-2 border-dashed border-white/70 focus:outline-none focus:border-sky-300 w-full text-white">
                 <label @click="focusTitleInput" title="更改名稱並更換照片" class="cursor-pointer flex items-center justify-center w-7 h-7 rounded-full hover:bg-white/15 transition flex-shrink-0">
@@ -139,7 +144,6 @@
                     <input type="file" accept="image/*" @change="triggerCropModal($event, 0, 'banner')" class="hidden">
                 </label>
             </div>
-            <p class="text-[11px] text-sky-100 mt-0.5 font-medium">⛄ 1/3–1/6 濟州島雪景下雪家族遊 ❄️🏔️</p>
         </div>
     </div>
 
@@ -244,6 +248,7 @@
                         <div class="mt-3 pt-2 border-t border-dashed border-[#BEC3D2] flex justify-between items-center">
                             <span class="text-[11px] text-slate-500 font-medium whitespace-pre-wrap">備註: {{ event.note }}</span>
                             <div class="flex gap-2">
+                                <button @click="duplicateEvent(event, eIdx)" title="複製行程" class="text-[11px] text-indigo-600 font-bold cursor-pointer"><i class="fa-regular fa-copy"></i> 複製</button>
                                 <button @click="openEditModal(event, eIdx)" class="text-[11px] text-sky-600 font-bold cursor-pointer"><i class="fa-solid fa-pen"></i> 編輯</button>
                                 <a :href="'https://map.naver.com/v5/search/' + encodeURIComponent('濟州國際機場')" target="_blank" class="text-[11px] text-emerald-600 font-bold"><i class="fa-solid fa-location-arrow"></i> Naver Map</a>
                             </div>
@@ -254,7 +259,8 @@
                         <div class="absolute top-2 right-3 flex items-center gap-2 z-20">
                             <button @click="moveEvent(eIdx, -1)" :disabled="eIdx === 0" class="text-slate-300 hover:text-sky-500 disabled:opacity-25 cursor-pointer text-xs"><i class="fa-solid fa-arrow-up"></i></button>
                             <button @click="moveEvent(eIdx, 1)" :disabled="eIdx === currentDayEvents.length - 1" class="text-slate-300 hover:text-sky-500 disabled:opacity-25 cursor-pointer text-xs"><i class="fa-solid fa-arrow-down"></i></button>
-                            <button @click="openEditModal(event, eIdx)" class="text-sky-500 hover:text-sky-700 cursor-pointer text-xs ml-1"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button @click="duplicateEvent(event, eIdx)" title="複製行程" class="text-indigo-500 hover:text-indigo-700 cursor-pointer text-xs ml-0.5"><i class="fa-regular fa-copy"></i></button>
+                            <button @click="openEditModal(event, eIdx)" title="編輯行程" class="text-sky-500 hover:text-sky-700 cursor-pointer text-xs"><i class="fa-solid fa-pen-to-square"></i></button>
                         </div>
 
                         <div class="absolute left-0 top-6 w-1.5 h-8 rounded-r-md" :class="getCategoryBg(event.category)"></div>
@@ -734,6 +740,7 @@
                 </div>
             </div>
             <div class="flex gap-2 pt-2">
+                <button v-if="isEditMode" @click="duplicateFromModal" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-3 rounded-xl transition cursor-pointer"><i class="fa-regular fa-copy"></i> 複製</button>
                 <button v-if="isEditMode" @click="confirmDeleteEvent" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-3 rounded-xl transition cursor-pointer">刪除</button>
                 <button @click="modalOpen = false" class="bg-[#F7FBFF] border border-[#BEC3D2] text-slate-600 font-bold py-2 px-3 rounded-xl flex-1 cursor-pointer">取消</button>
                 <button @click="saveEvent" class="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-3 rounded-xl flex-1 cursor-pointer">儲存行程</button>
@@ -857,7 +864,6 @@ const JEJU_PLACES = [
     { keys: ['西歸浦市', '서귀포시'], lat: 33.2541, lng: 126.5601 }
 ];
 
-// 進位前先四捨五入到小數第 6 位避免浮點誤差，再無條件進位到整數
 const ceilRound6 = (num) => {
     const val = Number(num);
     if (!Number.isFinite(val) || val <= 0) return 0;
@@ -870,8 +876,18 @@ createApp({
         const familyMembers = ['曾曾', '美津', '品翰', '小絜', '美玲', '美雅'];
         const isCloudLoaded = ref(false);
         const currentTab = ref('schedule');
-        const tripTitle = ref('濟州島雪景之旅 ⛄');
+        const tripTitle = ref('濟州雪景之旅');
         const titleInputRef = ref(null);
+        const toastMessage = ref('');
+        let toastTimer = null;
+
+        const showToast = (msg) => {
+            toastMessage.value = msg;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastMessage.value = '';
+            }, 1800);
+        };
 
         const days = [
             { week: 'Day 1', date: '1/3' },
@@ -880,7 +896,6 @@ createApp({
             { week: 'Day 4', date: '1/6' }
         ];
 
-        // 依今天日期（例如 1/4）自動跳轉到對應行程天數
         const detectTodayDayIndex = () => {
             const now = new Date();
             const todayStr = `${now.getMonth() + 1}/${now.getDate()}`;
@@ -891,8 +906,6 @@ createApp({
         const selectedDayIndex = ref(detectTodayDayIndex());
         const calcKrw = ref(null);
         const calcTwd = ref(null);
-
-        // 韓幣 KRW -> 台幣 TWD 匯率（每次重新整理頁面皆自動向 open.er-api.com 抓取最新匯率）
         const krwToTwdRate = ref(0.0238);
 
         const fetchDailyExchangeRate = async () => {
@@ -1418,7 +1431,6 @@ createApp({
         const currentDayEvents = computed(() => dayEvents.value[selectedDayIndex.value] || []);
         const sortedExpenses = computed(() => [...expenses.value].sort((a, b) => new Date(b.date) - new Date(a.date)));
 
-        // 「花費」分頁總花費：依最新匯率計算每筆花費台幣，四捨五入到小數第 6 位後再無條件進位到整數加總
         const totalTwd = computed(() => {
             const rate = Number(krwToTwdRate.value) || 0.0238;
             return expenses.value.reduce((sum, e) => {
@@ -1522,6 +1534,36 @@ createApp({
             formEvent.value = { ...ev, targetDayIndex: selectedDayIndex.value };
             modalOpen.value = true;
             triggerAllResizes();
+        };
+
+        const duplicateEvent = async (ev, idx) => {
+            const dayIdx = selectedDayIndex.value;
+            if (!dayEvents.value[dayIdx]) dayEvents.value[dayIdx] = [];
+            const cloned = {
+                ...JSON.parse(JSON.stringify(ev)),
+                id: Date.now() + Math.floor(Math.random() * 1000)
+            };
+            dayEvents.value[dayIdx].splice(idx + 1, 0, cloned);
+            await recalculateDayDriveTimes(dayIdx, false);
+            updateCloudData();
+            showToast(`已複製行程：${cloned.name || '未命名行程'}`);
+        };
+
+        const duplicateFromModal = async () => {
+            const targetDay = Number(formEvent.value.targetDayIndex ?? selectedDayIndex.value);
+            if (!dayEvents.value[targetDay]) dayEvents.value[targetDay] = [];
+            const cloned = {
+                ...JSON.parse(JSON.stringify(formEvent.value)),
+                id: Date.now() + Math.floor(Math.random() * 1000)
+            };
+            delete cloned.targetDayIndex;
+            dayEvents.value[targetDay].push(cloned);
+            dayEvents.value[targetDay].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+            selectedDayIndex.value = targetDay;
+            await recalculateDayDriveTimes(targetDay, false);
+            modalOpen.value = false;
+            updateCloudData();
+            showToast(`已複製到 Day ${targetDay + 1}`);
         };
 
         const saveEvent = async () => {
@@ -1786,7 +1828,7 @@ createApp({
         });
 
         return {
-            familyMembers, isCloudLoaded, snowflakes, currentTab, tripTitle, titleInputRef, focusTitleInput, defaultBannerImage, bannerImage, selectedDayIndex, days, dayEvents, hotels,
+            familyMembers, isCloudLoaded, snowflakes, currentTab, tripTitle, titleInputRef, focusTitleInput, toastMessage, defaultBannerImage, bannerImage, selectedDayIndex, days, dayEvents, hotels,
             flightInfo, rentalInfo, editingFlights, editingRental, editingHotelIdx,
             toggleEditFlights, toggleEditRental, toggleHotelEdit,
             shoppingList, expenses, luggageItems,
@@ -1795,7 +1837,7 @@ createApp({
             sortedExpenses, totalTwd, totalKrw, computedSettlements, settlementDone, editingIdx, weatherData,
             draggingShoppingIndex, modalNotes, infoHotelNotes, autoResize, fetchJejuWeather,
             onTransitModeChange, recalculateSegment, getNaverRouteUrl,
-            openAddModal, openEditModal, saveEvent, confirmDeleteEvent, moveEvent,
+            openAddModal, openEditModal, duplicateEvent, duplicateFromModal, saveEvent, confirmDeleteEvent, moveEvent,
             addShoppingItem, deleteShoppingItem, handleShoppingTouchStart, handleShoppingTouchMove, handleShoppingTouchEnd,
             openExpenseModal, saveExpenseItem, deleteExpenseItem, convertCurrency, syncExpenseCurrency,
             getLuggageByCategory, addLuggageItem, deleteLuggageItem, getCategoryEmoji, getCategoryBg, getExpenseBadgeBg, formatNumber, ceilInt: ceilRound6,
