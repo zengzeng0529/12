@@ -33,6 +33,7 @@
             pointer-events: none;
             z-index: 30;
             overflow: hidden;
+            contain: strict;
         }
 
         .snowflake {
@@ -41,12 +42,13 @@
             color: #FFFFFF;
             text-shadow: 0 1px 4px rgba(100, 165, 220, 0.7);
             animation: snowfall linear infinite;
+            will-change: transform, opacity;
         }
 
         @keyframes snowfall {
-            0% { transform: translateY(-24px) translateX(0px) rotate(0deg); opacity: 0.9; }
-            50% { transform: translateY(50vh) translateX(12px) rotate(180deg); opacity: 1; }
-            100% { transform: translateY(105vh) translateX(-12px) rotate(360deg); opacity: 0.55; }
+            0% { transform: translate3d(0, -24px, 0) rotate(0deg); opacity: 0.9; }
+            50% { transform: translate3d(12px, 50vh, 0) rotate(180deg); opacity: 1; }
+            100% { transform: translate3d(-12px, 105vh, 0) rotate(360deg); opacity: 0.55; }
         }
 
         .handbook-card {
@@ -55,6 +57,7 @@
             box-shadow: 4px 5px 0px #C9DBEF;
             background-color: #FFFFFF;
             position: relative;
+            contain: layout style;
         }
 
         .washi-tape {
@@ -100,15 +103,19 @@
 
         .shopping-grid { position: relative; }
         .shopping-item-card {
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            touch-action: none;
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            /* 允許垂直順暢滑動，避免誤觸或卡頓 */
+            touch-action: pan-y;
+            content-visibility: auto;
+            contain-intrinsic-size: 230px;
         }
         .shopping-item-card.is-dragging {
-            opacity: 0.75;
-            transform: scale(1.05);
+            opacity: 0.85;
+            transform: scale(1.04);
             z-index: 50;
-            box-shadow: 0 10px 20px rgba(56, 189, 248, 0.2);
+            box-shadow: 0 12px 24px rgba(56, 189, 248, 0.28);
             border-color: #38BDF8;
+            touch-action: none;
         }
     </style>
 </head>
@@ -132,13 +139,13 @@
         </button>
     </div>
 
-    <!-- 頂部雪景橫幅（雲端同步完成前不渲染圖片，避免重新整理殘影） -->
+    <!-- 頂部雪景橫幅 -->
     <div class="w-full h-[310px] relative overflow-hidden bg-[#D7ECFC] border-b-2 border-[#B6CFE7]">
-        <img v-if="isCloudLoaded" :src="bannerImage || defaultBannerImage" alt="濟州雪景之旅橫幅" class="w-full h-full object-cover object-center">
+        <img v-if="isCloudLoaded" :src="bannerImage || defaultBannerImage" alt="濟州雪景之旅橫幅" class="w-full h-full object-cover object-center" decoding="async">
 
         <div class="absolute inset-x-0 bottom-0 bg-[#273852]/65 px-5 py-3 text-white">
             <div class="flex items-center gap-2">
-                <input ref="titleInputRef" type="text" v-model="tripTitle" @change="updateCloudData" class="bg-transparent font-bold text-lg border-b-2 border-dashed border-white/70 focus:outline-none focus:border-sky-300 w-full text-white">
+                <input ref="titleInputRef" type="text" v-model="tripTitle" @change="scheduleCloudSave" class="bg-transparent font-bold text-lg border-b-2 border-dashed border-white/70 focus:outline-none focus:border-sky-300 w-full text-white">
                 <label @click="focusTitleInput" title="更改名稱並更換照片" class="cursor-pointer flex items-center justify-center w-7 h-7 rounded-full hover:bg-white/15 transition flex-shrink-0">
                     <i class="fa-solid fa-pen text-xs opacity-90"></i>
                     <input type="file" accept="image/*" @change="triggerCropModal($event, 0, 'banner')" class="hidden">
@@ -147,7 +154,7 @@
         </div>
     </div>
 
-    <!-- 雲端同步載入骨架（避免重新整理時出現舊假資料殘影） -->
+    <!-- 雲端同步載入骨架 -->
     <div v-if="!isCloudLoaded" class="flex-1 p-4 bg-[#F7FBFF] space-y-4">
         <div class="flex gap-2 overflow-hidden">
             <div v-for="n in 4" :key="n" class="min-w-[68px] h-[74px] rounded-2xl bg-[#E6F1FC] border-2 border-[#C9DBEF] animate-pulse"></div>
@@ -161,7 +168,6 @@
 
         <!-- 行程 TAB -->
         <div v-if="currentTab === 'schedule'" class="space-y-4">
-
             <div class="flex gap-2 overflow-x-auto pb-2 hide-scrollbar snap-x">
                 <button v-for="(day, index) in days" :key="index" @click="selectedDayIndex = index" :class="selectedDayIndex === index ? 'bg-sky-500 text-white border-sky-500 scale-105 shadow-sm' : 'bg-white text-[#38465C] border-[#BEC3D2]'" class="flex flex-col items-center justify-center min-w-[68px] h-[74px] rounded-2xl border-2 snap-center transition duration-200 cursor-pointer">
                     <span class="text-[10px] font-bold uppercase tracking-wider" :class="selectedDayIndex === index ? 'text-sky-100' : 'text-sky-600'">{{ day.week }}</span>
@@ -267,7 +273,7 @@
 
                         <div class="flex gap-3 items-start">
                             <div class="w-24 h-24 bg-[#F2F8FF] rounded-xl overflow-hidden flex-shrink-0 border border-[#C9DBEF] flex items-center justify-center relative shadow-inner">
-                                <img v-if="event.image" :src="event.image" class="w-full h-full object-cover">
+                                <img v-if="event.image" :src="event.image" class="w-full h-full object-cover" loading="lazy" decoding="async">
                                 <span v-else class="text-3xl">{{ getCategoryEmoji(event.category) }}</span>
                             </div>
 
@@ -296,7 +302,6 @@
                         </div>
                     </div>
 
-                    <!-- 點選開車或走路自動算出移動時間 + 一鍵開 Naver Map 路線 -->
                     <div v-if="eIdx < currentDayEvents.length - 1" class="my-2 flex items-center justify-center gap-2">
                         <div class="h-5 border-l-2 border-dashed border-[#B6CFE7]"></div>
                         <div class="bg-white text-[#38465C] px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 border border-[#BEC3D2] shadow-xs">
@@ -304,7 +309,7 @@
                                 <option value="drive">🚗 開車</option>
                                 <option value="walk">🚶 走路</option>
                             </select>
-                            <input type="text" v-model="event.transitTime" @change="updateCloudData" class="w-16 bg-transparent text-center border-b border-sky-400 font-bold focus:outline-none text-orange-500" placeholder="計算中...">
+                            <input type="text" v-model="event.transitTime" @change="scheduleCloudSave" class="w-16 bg-transparent text-center border-b border-sky-400 font-bold focus:outline-none text-orange-500" placeholder="計算中...">
                             <button @click="recalculateSegment(eIdx)" title="重新試算" class="text-sky-600 hover:text-sky-800 cursor-pointer text-[10px]">
                                 <i class="fa-solid fa-rotate-right"></i>
                             </button>
@@ -329,27 +334,11 @@
                 <div class="grid grid-cols-2 gap-3 mt-1">
                     <div>
                         <label class="text-[10px] text-sky-800 font-bold block mb-1">輸入外幣 (韓幣 KRW)</label>
-                        <input
-                            type="number"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            v-model.number="calcKrw"
-                            @input="convertCurrency('krw')"
-                            class="w-full border-2 border-[#BEC3D2] bg-[#F7FBFF] focus:border-sky-500 focus:bg-[#EBF4FF] rounded-xl px-3 py-2 text-xs font-bold text-[#38465C] focus:outline-none"
-                            placeholder="₩ 0"
-                        >
+                        <input type="number" inputmode="numeric" pattern="[0-9]*" v-model.number="calcKrw" @input="convertCurrency('krw')" class="w-full border-2 border-[#BEC3D2] bg-[#F7FBFF] focus:border-sky-500 focus:bg-[#EBF4FF] rounded-xl px-3 py-2 text-xs font-bold text-[#38465C] focus:outline-none" placeholder="₩ 0">
                     </div>
                     <div>
                         <label class="text-[10px] text-emerald-700 font-bold block mb-1">自動換算台幣 (TWD)</label>
-                        <input
-                            type="number"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            v-model.number="calcTwd"
-                            @input="convertCurrency('twd')"
-                            class="w-full border-2 border-[#BEC3D2] bg-[#F7FBFF] focus:border-emerald-500 focus:bg-emerald-50 rounded-xl px-3 py-2 text-xs font-bold text-emerald-700 focus:outline-none"
-                            placeholder="$ 0"
-                        >
+                        <input type="number" inputmode="numeric" pattern="[0-9]*" v-model.number="calcTwd" @input="convertCurrency('twd')" class="w-full border-2 border-[#BEC3D2] bg-[#F7FBFF] focus:border-emerald-500 focus:bg-emerald-50 rounded-xl px-3 py-2 text-xs font-bold text-emerald-700 focus:outline-none" placeholder="$ 0">
                     </div>
                 </div>
             </div>
@@ -436,22 +425,10 @@
                     <div class="flex justify-between gap-2"><span>訂單號碼：</span><span class="text-orange-600 bg-orange-50 px-2 py-0.5 rounded font-bold text-right">{{ rentalInfo.orderId }}</span></div>
                 </div>
                 <div v-else class="text-xs space-y-2 font-medium">
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="whitespace-nowrap">租車公司：</span>
-                        <input type="text" v-model="rentalInfo.company" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right">
-                    </div>
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="whitespace-nowrap">車型款式：</span>
-                        <input type="text" v-model="rentalInfo.carModel" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right">
-                    </div>
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="whitespace-nowrap">取還時間：</span>
-                        <input type="text" v-model="rentalInfo.period" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right">
-                    </div>
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="whitespace-nowrap">訂單號碼：</span>
-                        <input type="text" v-model="rentalInfo.orderId" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right text-orange-600">
-                    </div>
+                    <div class="flex justify-between items-center gap-2"><span class="whitespace-nowrap">租車公司：</span><input type="text" v-model="rentalInfo.company" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right"></div>
+                    <div class="flex justify-between items-center gap-2"><span class="whitespace-nowrap">車型款式：</span><input type="text" v-model="rentalInfo.carModel" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right"></div>
+                    <div class="flex justify-between items-center gap-2"><span class="whitespace-nowrap">取還時間：</span><input type="text" v-model="rentalInfo.period" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right"></div>
+                    <div class="flex justify-between items-center gap-2"><span class="whitespace-nowrap">訂單號碼：</span><input type="text" v-model="rentalInfo.orderId" class="flex-1 bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg px-2 py-1 font-bold text-right text-orange-600"></div>
                 </div>
 
                 <a :href="'https://map.naver.com/v5/search/' + encodeURIComponent(rentalInfo.company || '濟州租車')" target="_blank" class="block w-full bg-[#EBF4FF] text-sky-800 font-bold py-1.5 rounded-xl text-center text-[11px] border border-[#B6CFE7] mt-3">
@@ -474,7 +451,7 @@
                     </div>
 
                     <div class="w-full h-44 bg-[#F2F8FF] rounded-xl flex items-center justify-center text-slate-400 font-bold overflow-hidden border-2 border-dashed border-[#C9DBEF] relative shadow-inner">
-                        <img v-if="hotel.img" :src="hotel.img" class="w-full h-full object-cover">
+                        <img v-if="hotel.img" :src="hotel.img" class="w-full h-full object-cover" loading="lazy" decoding="async">
                         <div v-else class="text-center p-4">
                             <i class="fa-solid fa-image text-2xl mb-1 text-sky-400"></i>
                             <div class="text-[11px]">上傳飯店精選大圖 📸</div>
@@ -483,41 +460,23 @@
                     </div>
 
                     <div class="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">飯店名稱</label>
-                            <input type="text" v-model="hotel.name" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold focus:outline-none">
-                        </div>
-                        <div>
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">電話號碼</label>
-                            <input type="text" v-model="hotel.phone" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none">
-                        </div>
+                        <div><label class="text-[10px] text-slate-400 font-bold block mb-0.5">飯店名稱</label><input type="text" v-model="hotel.name" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold focus:outline-none"></div>
+                        <div><label class="text-[10px] text-slate-400 font-bold block mb-0.5">電話號碼</label><input type="text" v-model="hotel.phone" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none"></div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Check-In 日期時間</label>
-                            <input type="text" v-model="hotel.checkIn" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-sky-700 focus:outline-none" placeholder="例: 1/3 15:00">
-                        </div>
-                        <div>
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Check-Out 日期時間</label>
-                            <input type="text" v-model="hotel.checkOut" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-orange-600 focus:outline-none" placeholder="例: 1/4 11:00">
-                        </div>
+                        <div><label class="text-[10px] text-slate-400 font-bold block mb-0.5">Check-In 日期時間</label><input type="text" v-model="hotel.checkIn" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-sky-700 focus:outline-none" placeholder="例: 1/3 15:00"></div>
+                        <div><label class="text-[10px] text-slate-400 font-bold block mb-0.5">Check-Out 日期時間</label><input type="text" v-model="hotel.checkOut" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-orange-600 focus:outline-none" placeholder="例: 1/4 11:00"></div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-2 text-xs">
-                        <div class="col-span-2">
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">飯店完整地址</label>
-                            <input type="text" v-model="hotel.address" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none" placeholder="請填寫韓文或英文地名地址">
-                        </div>
-                        <div class="col-span-2">
-                            <label class="text-[10px] text-slate-400 font-bold block mb-0.5">訂單編號</label>
-                            <input type="text" v-model="hotel.orderId" @focus="editingHotelIdx = hIdx" @change="updateCloudData" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-indigo-600 focus:outline-none">
-                        </div>
+                        <div class="col-span-2"><label class="text-[10px] text-slate-400 font-bold block mb-0.5">飯店完整地址</label><input type="text" v-model="hotel.address" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none" placeholder="請填寫韓文或英文地名地址"></div>
+                        <div class="col-span-2"><label class="text-[10px] text-slate-400 font-bold block mb-0.5">訂單編號</label><input type="text" v-model="hotel.orderId" @focus="editingHotelIdx = hIdx" @change="scheduleCloudSave" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 font-bold text-indigo-600 focus:outline-none"></div>
                     </div>
 
                     <div class="text-xs">
                         <label class="text-[10px] text-slate-400 font-bold block mb-0.5">備註說明 📝</label>
-                        <textarea v-model="hotel.note" @focus="editingHotelIdx = hIdx" @input="autoResize($event); updateCloudData();" ref="infoHotelNotes" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none resize-none overflow-hidden min-h-[42px]" placeholder="輸入房型、早餐資訊或特別需求..."></textarea>
+                        <textarea v-model="hotel.note" @focus="editingHotelIdx = hIdx" @input="autoResize($event); scheduleCloudSave();" ref="infoHotelNotes" class="w-full bg-[#F7FBFF] border border-[#BEC3D2] rounded-lg p-1.5 focus:outline-none resize-none overflow-hidden min-h-[42px]" placeholder="輸入房型、早餐資訊或特別需求..."></textarea>
                     </div>
 
                     <div class="pt-1.5 font-bold">
@@ -540,10 +499,10 @@
             </div>
         </div>
 
-        <!-- 購物清單 TAB -->
+        <!-- 購物清單 TAB（修正比例 4:3 + 順暢滑動與長按拖曳） -->
         <div v-if="currentTab === 'shopping'" class="space-y-4">
-            <div class="text-center text-[11px] text-sky-800 font-bold bg-[#EBF4FF] py-1 rounded-xl border border-[#B6CFE7]">
-                💡 提示：長按整個商品小卡片即可上下自由拖曳調整排序哦！
+            <div class="text-center text-[11px] text-sky-800 font-bold bg-[#EBF4FF] py-1.5 px-3 rounded-xl border border-[#B6CFE7]">
+                💡 提示：上下滑動不卡頓；<b>長按 0.5 秒</b>後再拖曳即可調整排序，點相機可換照。
             </div>
 
             <div class="grid grid-cols-2 gap-3 shopping-grid">
@@ -553,35 +512,42 @@
                      @touchstart="handleShoppingTouchStart($event, sIdx)"
                      @touchmove="handleShoppingTouchMove($event)"
                      @touchend="handleShoppingTouchEnd($event)"
+                     @touchcancel="handleShoppingTouchEnd($event)"
                      :class="['shopping-item-card', 'handbook-card', 'overflow-hidden', 'bg-white', 'flex', 'flex-col', 'relative', draggingShoppingIndex === sIdx ? 'is-dragging' : '']">
 
-                    <button @click="deleteShoppingItem(sIdx)" class="absolute top-2 right-2 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px] cursor-pointer hover:bg-rose-600 z-30 transition">
+                    <button @click.stop="deleteShoppingItem(sIdx)" class="absolute top-2 right-2 w-6 h-6 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px] cursor-pointer hover:bg-rose-600 z-30 transition shadow-xs">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
 
-                    <div class="w-full h-32 bg-[#F2F8FF] overflow-hidden border-b-2 border-dashed border-[#C9DBEF] flex items-center justify-center relative shadow-inner group flex-shrink-0">
-                        <img v-if="item.image" :src="item.image" class="w-full h-full object-cover object-center transition duration-300 group-hover:scale-105 pointer-events-none">
+                    <!-- 與裁切框一致的 4:3 比例，高度維持夠大不縮水 -->
+                    <div class="w-full aspect-[4/3] bg-[#F2F8FF] overflow-hidden border-b-2 border-dashed border-[#C9DBEF] flex items-center justify-center relative shadow-inner group flex-shrink-0">
+                        <img v-if="item.image" :src="item.image" class="w-full h-full object-cover object-center pointer-events-none" loading="lazy" decoding="async">
                         <div v-else class="text-center text-slate-400 p-2 pointer-events-none">
                             <i class="fa-solid fa-camera text-xl mb-1 text-sky-400"></i>
                             <div class="text-[10px] font-bold">上傳商品照片</div>
                         </div>
 
-                        <div class="absolute inset-0 z-10">
-                            <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="absolute inset-0 opacity-0 cursor-pointer">
-                        </div>
+                        <!-- 僅左下角/右下角相機徽章或無圖時可點上傳，避免滑動時誤觸 -->
+                        <label v-if="!item.image" class="absolute inset-0 z-10 cursor-pointer">
+                            <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
+                        </label>
+                        <label v-else title="更換照片" class="absolute bottom-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#273852]/70 text-white flex items-center justify-center text-[11px] cursor-pointer hover:bg-sky-600">
+                            <i class="fa-solid fa-camera"></i>
+                            <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
+                        </label>
                     </div>
 
                     <div class="p-2.5 flex flex-col justify-between flex-1 gap-2">
                         <div class="flex items-center gap-1 bg-[#F7FBFF] pr-1.5 rounded-lg border border-[#C9DBEF] focus-within:border-sky-400">
-                            <input type="text" v-model="item.name" @change="updateCloudData" class="w-full text-xs font-bold bg-transparent p-1.5 focus:outline-none text-[#38465C]" placeholder="⛄ 商品名稱...">
+                            <input type="text" v-model="item.name" @change="scheduleCloudSave" class="w-full text-xs font-bold bg-transparent p-1.5 focus:outline-none text-[#38465C]" placeholder="⛄ 商品名稱...">
                             <label title="更改商品照片" class="text-sky-600 hover:text-sky-800 cursor-pointer text-[11px] px-1">
                                 <i class="fa-solid fa-pen"></i>
                                 <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
                             </label>
                         </div>
                         <div class="flex items-center justify-center">
-                            <label class="flex items-center justify-center gap-1.5 text-[10px] font-bold cursor-pointer select-none w-full py-1 rounded-xl transition-all duration-300" :class="item.purchased ? 'bg-emerald-500 text-white line-through decoration-white decoration-2 shadow-inner' : 'bg-[#EBF4FF] text-sky-800 border border-[#B6CFE7]'">
-                                <input type="checkbox" v-model="item.purchased" @change="updateCloudData" class="w-3 h-3 rounded text-sky-500 border-slate-300 focus:ring-0 cursor-pointer accent-sky-500">
+                            <label class="flex items-center justify-center gap-1.5 text-[10px] font-bold cursor-pointer select-none w-full py-1.5 rounded-xl transition-colors duration-200" :class="item.purchased ? 'bg-emerald-500 text-white line-through decoration-white decoration-2 shadow-inner' : 'bg-[#EBF4FF] text-sky-800 border border-[#B6CFE7]'">
+                                <input type="checkbox" v-model="item.purchased" @change="scheduleCloudSave" class="w-3 h-3 rounded text-sky-500 border-slate-300 focus:ring-0 cursor-pointer accent-sky-500">
                                 <span>已購入</span>
                             </label>
                         </div>
@@ -609,7 +575,7 @@
                 <ul v-else class="space-y-2 text-xs">
                     <li v-for="(settle, sIdx) in computedSettlements" :key="sIdx" class="flex items-center justify-between bg-[#F2F8FF] px-3 py-2 rounded-xl border border-[#C9DBEF]">
                         <div class="flex items-center gap-2" :class="{'line-through text-slate-400 opacity-50': settle.paid}">
-                            <input type="checkbox" v-model="settle.paid" @change="toggleSettlementPaid(sIdx)" :disabled="settlementDone" class="w-4 h-4 rounded text-sky-500 cursor-pointer">
+                            <input type="checkbox" :checked="settle.paid" @change="toggleSettlementPaid(settle, $event.target.checked)" :disabled="settlementDone" class="w-4 h-4 rounded text-sky-500 cursor-pointer">
                             <span class="font-bold text-sky-800">{{ settle.from }}</span> ➔ 給 <span class="text-[#E87A3E] font-bold">{{ settle.to }}</span>
                         </div>
                         <div class="font-bold text-sm px-2.5 py-0.5 rounded-lg" :class="settle.paid ? 'line-through text-slate-400 bg-slate-100' : 'text-[#38465C] bg-[#FFE8D1] border border-[#F8C696]'">NT$ {{ ceilInt(settle.amount) }}</div>
@@ -664,14 +630,14 @@
                 <div class="space-y-2">
                     <div v-for="lug in getLuggageByCategory(cat)" :key="lug.id" class="flex items-center justify-between bg-[#F7FBFF] p-2 rounded-xl text-xs border border-[#C9DBEF]">
                         <div class="flex items-center gap-2 flex-1">
-                            <input type="checkbox" v-model="lug.checked" @change="updateCloudData" class="w-4 h-4 rounded text-sky-500 cursor-pointer">
-                            <input type="text" v-model="lug.name" @change="updateCloudData" class="bg-transparent font-bold text-[#38465C] focus:outline-none w-full" placeholder="要帶些什麼？">
+                            <input type="checkbox" v-model="lug.checked" @change="scheduleCloudSave" class="w-4 h-4 rounded text-sky-500 cursor-pointer">
+                            <input type="text" v-model="lug.name" @change="scheduleCloudSave" class="bg-transparent font-bold text-[#38465C] focus:outline-none w-full" placeholder="要帶些什麼？">
                         </div>
                         <div class="flex items-center gap-2">
                             <div class="flex items-center bg-white border border-[#BEC3D2] rounded-lg text-[11px]">
-                                <button @click="lug.qty > 1 ? (lug.qty--, updateCloudData()) : null" class="px-1.5 py-0.5 font-bold text-sky-600 cursor-pointer">-</button>
+                                <button @click="lug.qty > 1 ? (lug.qty--, scheduleCloudSave()) : null" class="px-1.5 py-0.5 font-bold text-sky-600 cursor-pointer">-</button>
                                 <span class="px-1 font-bold text-[#38465C] min-w-[12px] text-center">{{ lug.qty }}</span>
-                                <button @click="lug.qty++, updateCloudData()" class="px-1.5 py-0.5 font-bold text-sky-600 cursor-pointer">+</button>
+                                <button @click="lug.qty++; scheduleCloudSave()" class="px-1.5 py-0.5 font-bold text-sky-600 cursor-pointer">+</button>
                             </div>
                             <button @click="deleteLuggageItem(lug.id)" class="text-slate-300 hover:text-rose-500 cursor-pointer"><i class="fa-solid fa-trash text-xs"></i></button>
                         </div>
@@ -702,15 +668,13 @@
     </div>
 
     <!-- 新增/編輯行程 Modal -->
-    <div v-if="modalOpen" class="fixed inset-0 bg-[#273852]/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+    <div v-if="modalOpen" class="fixed inset-0 bg-[#273852]/60 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-[32px] w-full max-w-sm p-5 border-4 border-[#B6CFE7] shadow-xl max-h-[85vh] overflow-y-auto space-y-3 text-xs">
             <h3 class="font-bold text-sm text-[#38465C]">⛄ {{ isEditMode ? '編輯行程項目' : '新增全新行程' }}</h3>
             <div class="space-y-2">
                 <div><label class="block font-bold text-slate-500">調整日期</label>
                     <select v-model="formEvent.targetDayIndex" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none text-sky-800">
-                        <option v-for="(day, dIdx) in days" :key="dIdx" :value="dIdx">
-                            Day {{ dIdx + 1 }} ({{ day.date }} {{ day.week }})
-                        </option>
+                        <option v-for="(day, dIdx) in days" :key="dIdx" :value="dIdx">Day {{ dIdx + 1 }} ({{ day.date }} {{ day.week }})</option>
                     </select>
                 </div>
                 <div><label class="block font-bold text-slate-500">分類欄</label>
@@ -749,21 +713,13 @@
     </div>
 
     <!-- 新增花費 Modal -->
-    <div v-if="expenseModalOpen" class="fixed inset-0 bg-[#273852]/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+    <div v-if="expenseModalOpen" class="fixed inset-0 bg-[#273852]/60 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-[32px] w-full max-w-sm p-5 border-4 border-[#B6CFE7] shadow-xl space-y-3 text-xs">
             <h3 class="font-bold text-sm text-[#38465C]"><i class="fa-solid fa-coins text-sky-500"></i> 新增旅遊花費紀錄</h3>
             <div class="space-y-2">
                 <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block font-bold text-slate-500">類別</label>
-                        <select v-model="formExpense.category" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none">
-                            <option>交通</option><option>飲食</option><option>住宿</option><option>門票</option><option>購物</option><option>其他</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-500">日期</label>
-                        <input type="date" v-model="formExpense.date" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none">
-                    </div>
+                    <div><label class="block font-bold text-slate-500">類別</label><select v-model="formExpense.category" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"><option>交通</option><option>飲食</option><option>住宿</option><option>門票</option><option>購物</option><option>其他</option></select></div>
+                    <div><label class="block font-bold text-slate-500">日期</label><input type="date" v-model="formExpense.date" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"></div>
                 </div>
                 <div><label class="block font-bold text-slate-500">名稱</label><input type="text" v-model="formExpense.name" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"></div>
                 <div class="grid grid-cols-2 gap-2">
@@ -771,19 +727,8 @@
                     <div><label class="block font-bold text-slate-500">台幣 (TWD)</label><input type="number" inputmode="numeric" v-model="formExpense.twd" @input="syncExpenseCurrency('twd')" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"></div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block font-bold text-slate-500">付款方式</label>
-                        <select v-model="formExpense.payMethod" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none">
-                            <option>現金</option><option>信用卡</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-500">誰付款</label>
-                        <select v-model="formExpense.payer" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none">
-                            <option v-for="mem in familyMembers" :key="mem">{{ mem }}</option>
-                            <option>公費</option>
-                        </select>
-                    </div>
+                    <div><label class="block font-bold text-slate-500">付款方式</label><select v-model="formExpense.payMethod" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"><option>現金</option><option>信用卡</option></select></div>
+                    <div><label class="block font-bold text-slate-500">誰付款</label><select v-model="formExpense.payer" class="w-full bg-[#F7FBFF] border-2 border-[#BEC3D2] p-2 rounded-xl font-bold focus:outline-none"><option v-for="mem in familyMembers" :key="mem">{{ mem }}</option><option>公費</option></select></div>
                 </div>
                 <div><label class="block font-bold text-slate-500">分攤成員</label>
                     <div class="grid grid-cols-2 gap-1.5 bg-[#F7FBFF] p-2.5 rounded-xl border border-[#C9DBEF]">
@@ -800,14 +745,18 @@
         </div>
     </div>
 
-    <!-- 裁切 Modal -->
-    <div v-if="cropModalOpen" class="fixed inset-0 bg-[#273852]/80 z-50 flex items-center justify-center p-4 backdrop-blur-md">
+    <!-- 裁切 Modal（購物清單改為 4:3 對齊卡片） -->
+    <div v-if="cropModalOpen" class="fixed inset-0 bg-[#273852]/80 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-[32px] w-full max-w-sm p-5 border-4 border-[#B6CFE7] shadow-2xl flex flex-col items-center space-y-4">
             <div class="w-full flex justify-between items-center border-b pb-2 border-[#C9DBEF]">
                 <h3 class="font-bold text-sm text-[#38465C] flex items-center gap-1"><i class="fa-solid fa-scissors text-sky-500"></i> 調整照片與大小</h3>
-                <span class="text-[10px] text-slate-500 bg-[#EBF4FF] px-2 py-0.5 rounded-full font-bold">可單指拖曳 / 雙指縮放</span>
+                <span class="text-[10px] text-slate-500 bg-[#EBF4FF] px-2 py-0.5 rounded-full font-bold">單指拖曳 / 雙指縮放</span>
             </div>
-            <div id="cropArea" :class="(cropModuleType === 'hotel' || cropModuleType === 'banner') ? 'w-full h-52' : 'w-64 h-64'" class="bg-[#F7FBFF] rounded-2xl overflow-hidden relative border-2 border-[#BEC3D2] shadow-inner crop-area" @mousedown="startDrag" @mousemove="onDrag" @mouseup="endDrag" @mouseleave="endDrag" @touchstart="startDrag" @touchmove="onDrag" @touchend="endDrag">
+            <div id="cropArea"
+                 :class="(cropModuleType === 'hotel' || cropModuleType === 'banner') ? 'w-full h-52' : 'w-full max-w-[272px] aspect-[4/3]'"
+                 class="bg-[#F7FBFF] rounded-2xl overflow-hidden relative border-2 border-[#BEC3D2] shadow-inner crop-area"
+                 @mousedown="startDrag" @mousemove="onDrag" @mouseup="endDrag" @mouseleave="endDrag"
+                 @touchstart.passive="false" @touchstart="startDrag" @touchmove="onDrag" @touchend="endDrag">
                 <img :src="cropSourceUrl" :style="cropImageStyle" class="absolute max-w-none origin-center pointer-events-none">
                 <div class="absolute inset-0 border-2 border-dashed border-sky-400/70 rounded-2xl pointer-events-none m-1"></div>
             </div>
@@ -842,7 +791,6 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const docRef = db.collection("trips").doc("jeju_snow_family_1_3_1_6");
 
-// 已依 Naver Map 實際位置校準的濟州島景點／租車／機場／美食座標表
 const JEJU_PLACES = [
     { keys: ['sukseongdo', '宿營島', '숙성도'], lat: 33.4858, lng: 126.4892 },
     { keys: ['乐天租车', '樂天租車', 'auto屋', '롯데렌터카', '租車'], lat: 33.5046, lng: 126.4958 },
@@ -867,11 +815,9 @@ const JEJU_PLACES = [
 const ceilRound6 = (num) => {
     const val = Number(num);
     if (!Number.isFinite(val) || val <= 0) return 0;
-    const rounded6 = Math.round(val * 1e6) / 1e6;
-    return Math.ceil(rounded6);
+    return Math.ceil(Math.round(val * 1e6) / 1e6);
 };
 
-// 自動壓縮圖片工具（限制最大邊長與檔案大小，避免 Firestore 超過 1MB 上限）
 const compressDataUrl = (dataUrl, maxSide = 1280, quality = 0.78, maxBytes = 420 * 1024) => {
     return new Promise((resolve) => {
         const img = new Image();
@@ -879,13 +825,8 @@ const compressDataUrl = (dataUrl, maxSide = 1280, quality = 0.78, maxBytes = 420
             let w = img.width;
             let h = img.height;
             if (w > maxSide || h > maxSide) {
-                if (w >= h) {
-                    h = Math.round((h * maxSide) / w);
-                    w = maxSide;
-                } else {
-                    w = Math.round((w * maxSide) / h);
-                    h = maxSide;
-                }
+                if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+                else { w = Math.round((w * maxSide) / h); h = maxSide; }
             }
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, w);
@@ -917,13 +858,13 @@ createApp({
         const titleInputRef = ref(null);
         const toastMessage = ref('');
         let toastTimer = null;
+        let saveTimer = null;
+        let isApplyingRemoteSnapshot = false;
 
         const showToast = (msg) => {
             toastMessage.value = msg;
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toastMessage.value = '';
-            }, 1800);
+            toastTimer = setTimeout(() => { toastMessage.value = ''; }, 1800);
         };
 
         const days = [
@@ -949,236 +890,79 @@ createApp({
             try {
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), 4000);
-                const res = await fetch('https://open.er-api.com/v6/latest/KRW', {
-                    signal: controller.signal,
-                    cache: 'no-store'
-                });
+                const res = await fetch('https://open.er-api.com/v6/latest/KRW', { signal: controller.signal, cache: 'no-store' });
                 clearTimeout(timer);
                 if (!res.ok) throw new Error('匯率請求失敗');
                 const data = await res.json();
                 const rate = Number(data?.rates?.TWD);
-                if (rate > 0) {
-                    krwToTwdRate.value = Math.round(rate * 1e6) / 1e6;
-                }
+                if (rate > 0) krwToTwdRate.value = Math.round(rate * 1e6) / 1e6;
             } catch (_) {}
         };
 
         const focusTitleInput = () => {
-            nextTick(() => {
-                if (titleInputRef.value) titleInputRef.value.focus();
-            });
+            nextTick(() => { if (titleInputRef.value) titleInputRef.value.focus(); });
         };
 
         const defaultBannerImage = (() => {
             const c = document.createElement('canvas');
-            c.width = 768;
-            c.height = 512;
+            c.width = 768; c.height = 512;
             const ctx = c.getContext('2d');
             const sky = ctx.createLinearGradient(0, 0, 0, 340);
-            sky.addColorStop(0, '#B8D9F8');
-            sky.addColorStop(1, '#E6F2FE');
-            ctx.fillStyle = sky;
-            ctx.fillRect(0, 0, 768, 340);
-
-            ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            for (let i = 0; i < 45; i++) {
-                const x = (i * 53) % 768;
-                const y = (i * 37) % 320;
-                const r = (i % 3) + 2;
-                ctx.beginPath();
-                ctx.arc(x, y, r, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            ctx.save();
-            ctx.font = '800 72px "Zen Maru Gothic", sans-serif';
-            ctx.textAlign = 'center';
-            const letters = [
-                { ch: 'J', color: '#F39E46', x: 325, y: 145 },
-                { ch: 'E', color: '#F297A4', x: 365, y: 145 },
-                { ch: 'J', color: '#75AD8A', x: 408, y: 145 },
-                { ch: 'U', color: '#F7C454', x: 452, y: 145 }
-            ];
-            letters.forEach(l => {
-                ctx.fillStyle = l.color;
-                ctx.fillText(l.ch, l.x, l.y);
-            });
-            ctx.translate(405, 185);
-            ctx.rotate(-0.11);
-            ctx.font = '700 28px "Zen Maru Gothic", sans-serif';
-            ctx.fillStyle = '#6D96C0';
-            ctx.fillText('welcome to', 0, 0);
-            ctx.font = '800 33px "Zen Maru Gothic", sans-serif';
-            ctx.fillStyle = '#F18879';
-            ctx.fillText('JEJU ISLAND', 18, 36);
-            ctx.restore();
-
-            ctx.fillStyle = '#F3993D';
-            ctx.beginPath();
-            ctx.arc(585, 128, 22, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#6B9E78';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(585, 106);
-            ctx.quadraticCurveTo(592, 92, 602, 96);
-            ctx.stroke();
-
-            ctx.fillStyle = '#EEF7FF';
-            ctx.beginPath();
-            ctx.moveTo(0, 310);
-            ctx.quadraticCurveTo(384, 290, 768, 310);
-            ctx.lineTo(768, 512);
-            ctx.lineTo(0, 512);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = '#7D899B';
-            ctx.beginPath();
-            ctx.moveTo(375, 305);
-            ctx.quadraticCurveTo(240, 390, 90, 512);
-            ctx.lineTo(485, 512);
-            ctx.quadraticCurveTo(425, 390, 405, 305);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.strokeStyle = '#F4C75E';
-            ctx.lineWidth = 6;
-            ctx.setLineDash([18, 16]);
-            ctx.beginPath();
-            ctx.moveTo(390, 315);
-            ctx.quadraticCurveTo(340, 405, 295, 512);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = '#E86A58';
-            ctx.beginPath();
-            ctx.moveTo(618, 225);
-            ctx.lineTo(652, 225);
-            ctx.lineTo(664, 320);
-            ctx.lineTo(606, 320);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(612, 255, 46, 16);
-            ctx.fillRect(608, 292, 54, 16);
-
-            ctx.fillStyle = '#FFFFFF';
-            ctx.beginPath();
-            ctx.moveTo(0, 435);
-            ctx.quadraticCurveTo(384, 415, 768, 435);
-            ctx.lineTo(768, 512);
-            ctx.lineTo(0, 512);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = '#433E42';
-            ctx.beginPath();
-            ctx.arc(155, 355, 18, 0, Math.PI * 2);
-            ctx.arc(255, 355, 18, 0, Math.PI * 2);
-            ctx.ellipse(205, 405, 56, 46, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#E05A47';
-            ctx.beginPath();
-            ctx.arc(205, 355, 18, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#C48B6B';
-            ctx.beginPath();
-            ctx.ellipse(205, 412, 40, 32, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#3B2D28';
-            ctx.beginPath();
-            ctx.arc(188, 404, 5, 0, Math.PI * 2);
-            ctx.arc(222, 404, 5, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = '#B8876C';
-            ctx.beginPath();
-            ctx.arc(495, 375, 16, 0, Math.PI * 2);
-            ctx.arc(590, 375, 16, 0, Math.PI * 2);
-            ctx.ellipse(542, 418, 52, 42, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#F7C548';
-            ctx.beginPath();
-            ctx.ellipse(542, 385, 52, 22, 0, Math.PI, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#3B2D28';
-            ctx.beginPath();
-            ctx.arc(526, 416, 5, 0, Math.PI * 2);
-            ctx.arc(558, 416, 5, 0, Math.PI * 2);
-            ctx.fill();
-
-            return c.toDataURL('image/jpeg', 0.85);
+            sky.addColorStop(0, '#B8D9F8'); sky.addColorStop(1, '#E6F2FE');
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, 768, 340);
+            ctx.fillStyle = '#EEF7FF'; ctx.fillRect(0, 310, 768, 202);
+            ctx.fillStyle = '#F39E46'; ctx.font = '800 72px "Zen Maru Gothic", sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('JEJU SNOW', 384, 175);
+            return c.toDataURL('image/jpeg', 0.82);
         })();
 
         const bannerImage = ref('');
         const editingFlights = ref(false);
         const editingRental = ref(false);
         const editingHotelIdx = ref(null);
+
+        // 購物清單拖曳狀態（真正長按才啟動）
         const draggingShoppingIndex = ref(null);
         let longPressTimer = null;
-        let isLongPressed = false;
+        let isDraggingReorder = false;
+        let touchStartPos = { x: 0, y: 0 };
 
-        const snowflakes = Array.from({ length: 18 }, (_, i) => ({
+        const snowflakes = Array.from({ length: 12 }, (_, i) => ({
             id: i,
             style: {
-                left: `${(i * 5.7) % 100}%`,
-                fontSize: `${11 + (i % 4) * 4}px`,
-                animationDuration: `${7 + (i % 5) * 2.2}s`,
-                animationDelay: `${-(i % 7) * 1.3}s`
+                left: `${(i * 8.3) % 100}%`,
+                fontSize: `${11 + (i % 3) * 4}px`,
+                animationDuration: `${8 + (i % 4) * 2.5}s`,
+                animationDelay: `${-(i % 6) * 1.4}s`
             }
         }));
 
-        const weatherData = ref({
-            temp: '--',
-            feelsLike: '--',
-            description: '正在讀取 Open-Meteo 濟州島天氣...',
-            icon: '⛄',
-            forecast: []
-        });
+        const weatherData = ref({ temp: '--', feelsLike: '--', description: '正在讀取 Open-Meteo 濟州島天氣...', icon: '⛄', forecast: [] });
 
         const modalNotes = ref(null);
         const infoHotelNotes = ref(null);
 
         const autoResize = (event) => {
             const el = event ? event.target : null;
-            if (el) {
-                el.style.height = 'auto';
-                el.style.height = el.scrollHeight + 'px';
-            }
+            if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
         };
 
         const triggerAllResizes = () => {
             nextTick(() => {
                 if (infoHotelNotes.value) {
                     const elArray = Array.isArray(infoHotelNotes.value) ? infoHotelNotes.value : [infoHotelNotes.value];
-                    elArray.forEach(el => {
-                        if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
-                    });
+                    elArray.forEach(el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } });
                 }
-                if (modalNotes.value) {
-                    modalNotes.value.style.height = 'auto';
-                    modalNotes.value.style.height = modalNotes.value.scrollHeight + 'px';
-                }
+                if (modalNotes.value) { modalNotes.value.style.height = 'auto'; modalNotes.value.style.height = modalNotes.value.scrollHeight + 'px'; }
             });
         };
 
         const mapMeteoCode = (code) => {
-            if (code >= 71 && code <= 77 || code === 85 || code === 86) {
-                return { icon: '❄️', desc: '冬日下雪 · 雪景超夢幻' };
-            }
-            if (code >= 95) {
-                return { icon: '⛈️', desc: '雷雨天氣 · 留意行程調整' };
-            }
-            if (code >= 51 && code <= 67 || code >= 80 && code <= 82) {
-                return { icon: '🌧️', desc: '有雨天氣 · 記得攜帶雨具' };
-            }
-            if (code === 0) {
-                return { icon: '☀️', desc: '晴朗雪景 · 適合賞景拍照' };
-            }
-            if (code === 1 || code === 2) {
-                return { icon: '⛅', desc: '晴時多雲 · 氣溫偏涼請保暖' };
-            }
+            if (code >= 71 && code <= 77 || code === 85 || code === 86) return { icon: '❄️', desc: '冬日下雪 · 雪景超夢幻' };
+            if (code >= 95) return { icon: '⛈️', desc: '雷雨天氣 · 留意行程調整' };
+            if (code >= 51 && code <= 67 || code >= 80 && code <= 82) return { icon: '🌧️', desc: '有雨天氣 · 記得攜帶雨具' };
+            if (code === 0) return { icon: '☀️', desc: '晴朗雪景 · 適合賞景拍照' };
+            if (code === 1 || code === 2) return { icon: '⛅', desc: '晴時多雲 · 氣溫偏涼請保暖' };
             return { icon: '☁️', desc: '多雲陰天 · 注意防風保暖' };
         };
 
@@ -1196,139 +980,75 @@ createApp({
                 for (let i = 1; i <= 5 && i < daily.time.length; i++) {
                     const mInfo = mapMeteoCode(daily.weather_code[i]);
                     const parts = daily.time[i].split('-');
-                    forecastList.push({
-                        date: daily.time[i],
-                        label: `${Number(parts[1])}/${Number(parts[2])}`,
-                        icon: mInfo.icon,
-                        max: Math.round(daily.temperature_2m_max[i]),
-                        min: Math.round(daily.temperature_2m_min[i])
-                    });
+                    forecastList.push({ date: daily.time[i], label: `${Number(parts[1])}/${Number(parts[2])}`, icon: mInfo.icon, max: Math.round(daily.temperature_2m_max[i]), min: Math.round(daily.temperature_2m_min[i]) });
                 }
-                weatherData.value = {
-                    temp: Math.round(cur.temperature_2m),
-                    feelsLike: Math.round(cur.apparent_temperature),
-                    description: mapped.desc,
-                    icon: mapped.icon,
-                    forecast: forecastList
-                };
-            } catch (err) {
-                weatherData.value = {
-                    temp: '3',
-                    feelsLike: '-1',
-                    description: '冬日下雪 · 記得穿厚外套與手套',
-                    icon: '❄️',
-                    forecast: []
-                };
+                weatherData.value = { temp: Math.round(cur.temperature_2m), feelsLike: Math.round(cur.apparent_temperature), description: mapped.desc, icon: mapped.icon, forecast: forecastList };
+            } catch (_) {
+                weatherData.value = { temp: '3', feelsLike: '-1', description: '冬日下雪 · 記得穿厚外套與手套', icon: '❄️', forecast: [] };
             }
         };
 
         const flightInfo = ref({
-            outbound: {
-                date: '1/3',
-                code: 'IT 670',
-                fromCode: 'KHH',
-                fromName: '小港機場',
-                toCode: 'CJU',
-                toName: '濟州機場',
-                depTime: '15:50',
-                arrTime: '18:50',
-                duration: '2小時'
-            },
-            inbound: {
-                date: '1/6',
-                code: 'IT 675',
-                fromCode: 'CJU',
-                fromName: '濟州機場',
-                toCode: 'KHH',
-                toName: '小港機場',
-                depTime: '10:50',
-                arrTime: '12:15',
-                duration: '2小時15分鐘'
-            }
+            outbound: { date: '1/3', code: 'IT 670', fromCode: 'KHH', fromName: '小港機場', toCode: 'CJU', toName: '濟州機場', depTime: '15:50', arrTime: '18:50', duration: '2小時' },
+            inbound: { date: '1/6', code: 'IT 675', fromCode: 'CJU', fromName: '濟州機場', toCode: 'KHH', toName: '小港機場', depTime: '10:50', arrTime: '12:15', duration: '2小時15分鐘' }
         });
 
-        const rentalInfo = ref({
-            company: '樂天租車濟州 (Lotte Rent-a-Car)',
-            carModel: '現代 Avante / 同級車',
-            period: '1/3 20:00 ~ 1/6 08:30',
-            orderId: 'LT-20260103-0106'
-        });
+        const rentalInfo = ref({ company: '樂天租車濟州 (Lotte Rent-a-Car)', carModel: '現代 Avante / 同級車', period: '1/3 20:00 ~ 1/6 08:30', orderId: 'LT-20260103-0106' });
 
-        const toggleEditFlights = () => {
-            if (editingFlights.value) {
-                editingFlights.value = false;
-                updateCloudData();
-            } else {
-                editingFlights.value = true;
-            }
+        const flushCloudData = () => {
+            if (isApplyingRemoteSnapshot) return;
+            docRef.set({
+                tripTitle: tripTitle.value,
+                bannerImage: bannerImage.value,
+                dayEvents: dayEvents.value,
+                hotels: hotels.value,
+                flightInfo: flightInfo.value,
+                rentalInfo: rentalInfo.value,
+                shoppingList: shoppingList.value,
+                expenses: expenses.value,
+                luggageItems: luggageItems.value,
+                cloudPaidSettlements: cloudPaidSettlements.value
+            }, { merge: true }).catch(err => {
+                console.error("雲端儲存失敗:", err);
+                showToast('⚠️ 雲端儲存失敗，請檢查網路或圖片大小');
+            });
         };
 
-        const toggleEditRental = () => {
-            if (editingRental.value) {
-                editingRental.value = false;
-                updateCloudData();
-            } else {
-                editingRental.value = true;
-            }
+        const scheduleCloudSave = (delay = 350) => {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(flushCloudData, delay);
         };
 
-        const toggleHotelEdit = (hIdx) => {
-            if (editingHotelIdx.value === hIdx) {
-                editingHotelIdx.value = null;
-                updateCloudData();
-            } else {
-                editingHotelIdx.value = hIdx;
-            }
-        };
+        const toggleEditFlights = () => { editingFlights.value = !editingFlights.value; if (!editingFlights.value) scheduleCloudSave(0); };
+        const toggleEditRental = () => { editingRental.value = !editingRental.value; if (!editingRental.value) scheduleCloudSave(0); };
+        const toggleHotelEdit = (hIdx) => { editingHotelIdx.value = editingHotelIdx.value === hIdx ? null : hIdx; if (editingHotelIdx.value === null) scheduleCloudSave(0); };
 
         const coordCache = {};
-
         const haversineKm = (a, b) => {
             const R = 6371;
             const dLat = (b.lat - a.lat) * Math.PI / 180;
             const dLng = (b.lng - a.lng) * Math.PI / 180;
-            const x = Math.sin(dLat / 2) ** 2 +
-                Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+            const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
             return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
         };
-
         const formatMinutesLabel = (mins) => {
             const total = Math.max(1, Math.round(mins));
-            if (total >= 60) {
-                const h = Math.floor(total / 60);
-                const m = total % 60;
-                return m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`;
-            }
+            if (total >= 60) { const h = Math.floor(total / 60); const m = total % 60; return m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`; }
             return `${total} 分鐘`;
         };
-
-        const getNaverRouteUrl = (fromEv, toEv) => {
-            const sName = encodeURIComponent(fromEv?.name || '起點');
-            const eName = encodeURIComponent(toEv?.name || '終點');
-            const menu = (fromEv?.transitMode === 'walk') ? 'walk' : 'car';
-            return `https://map.naver.com/v5/directions/${sName},0,0,0,0/${eName},0,0,0,0/-/${menu}`;
-        };
+        const getNaverRouteUrl = (fromEv, toEv) => `https://map.naver.com/v5/directions/${encodeURIComponent(fromEv?.name || '起點')},0,0,0,0/${encodeURIComponent(toEv?.name || '終點')},0,0,0,0/-/${fromEv?.transitMode === 'walk' ? 'walk' : 'car'}`;
 
         const resolvePlaceCoords = async (placeName) => {
             const raw = (placeName || '').trim();
             if (!raw) return null;
             const lower = raw.toLowerCase();
-
-            for (const p of JEJU_PLACES) {
-                if (p.keys.some(k => lower.includes(k.toLowerCase()))) {
-                    return { lat: p.lat, lng: p.lng };
-                }
-            }
-
+            for (const p of JEJU_PLACES) { if (p.keys.some(k => lower.includes(k.toLowerCase()))) return { lat: p.lat, lng: p.lng }; }
             if (coordCache[lower]) return coordCache[lower];
-
             try {
                 const q = encodeURIComponent(raw.includes('濟州') || raw.includes('Jeju') ? raw : `${raw} 濟州`);
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), 3000);
-                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`, {
-                    signal: controller.signal
-                });
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`, { signal: controller.signal });
                 clearTimeout(timer);
                 if (res.ok) {
                     const list = await res.json();
@@ -1339,86 +1059,47 @@ createApp({
                     }
                 }
             } catch (_) {}
-
             return null;
         };
 
         const computeTravelDuration = async (fromEvent, toEvent, mode = 'drive') => {
             const ptA = await resolvePlaceCoords(fromEvent?.name);
             const ptB = await resolvePlaceCoords(toEvent?.name);
-
             if (ptA && ptB) {
                 if (mode === 'drive') {
                     try {
                         const controller = new AbortController();
                         const timer = setTimeout(() => controller.abort(), 3500);
-                        const url = `https://router.project-osrm.org/route/v1/driving/${ptA.lng},${ptA.lat};${ptB.lng},${ptB.lat}?overview=false`;
-                        const res = await fetch(url, { signal: controller.signal });
+                        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${ptA.lng},${ptA.lat};${ptB.lng},${ptB.lat}?overview=false`, { signal: controller.signal });
                         clearTimeout(timer);
                         if (res.ok) {
                             const data = await res.json();
-                            if (data.routes && data.routes[0] && typeof data.routes[0].duration === 'number') {
-                                return formatMinutesLabel(data.routes[0].duration / 60);
-                            }
+                            if (data.routes?.[0]?.duration !== undefined) return formatMinutesLabel(data.routes[0].duration / 60);
                         }
                     } catch (_) {}
                 }
-
-                const straightKm = haversineKm(ptA, ptB);
-                if (mode === 'walk') {
-                    const walkMins = (straightKm * 1.25 / 4.5) * 60;
-                    return formatMinutesLabel(walkMins);
-                } else {
-                    const driveMins = (straightKm * 1.3 / 35) * 60;
-                    return formatMinutesLabel(driveMins);
-                }
+                const km = haversineKm(ptA, ptB);
+                return formatMinutesLabel(mode === 'walk' ? (km * 1.25 / 4.5) * 60 : (km * 1.3 / 35) * 60);
             }
-
-            const a = (fromEvent?.name || '').toLowerCase();
-            const b = (toEvent?.name || '').toLowerCase();
-            const isEastA = /城山|牛島|涉地可支|月汀里|鹹德/.test(a);
-            const isEastB = /城山|牛島|涉地可支|月汀里|鹹德/.test(b);
-            const isWestA = /涯月|翰林|雪綠茶|山茶花|挾才/.test(a);
-            const isWestB = /涯月|翰林|雪綠茶|山茶花|挾才/.test(b);
-            const isSouthA = /西歸浦|中文|天地淵|正房|偶來/.test(a);
-            const isSouthB = /西歸浦|中文|天地淵|正房|偶來/.test(b);
-
-            let baseDrive = 12;
-            if ((isEastA && isWestB) || (isWestA && isEastB) || (isEastA && isSouthB) || (isSouthA && isEastB) || (isWestA && isSouthB) || (isSouthA && isWestB)) {
-                baseDrive = 50;
-            } else if ((isEastA && isEastB) || (isWestA && isWestB) || (isSouthA && isSouthB)) {
-                baseDrive = 15;
-            }
-
-            if (mode === 'walk') {
-                return formatMinutesLabel(baseDrive * 4.5);
-            }
-            return formatMinutesLabel(baseDrive);
+            return mode === 'walk' ? '45 分鐘' : '15 分鐘';
         };
 
-        const recalculateSegment = async (eIdx, shouldSave = true) => {
+        const recalculateSegment = async (eIdx) => {
             const list = dayEvents.value[selectedDayIndex.value];
             if (!Array.isArray(list) || eIdx < 0 || eIdx >= list.length - 1) return;
-            const currentEv = list[eIdx];
-            const nextEv = list[eIdx + 1];
-            const mode = currentEv.transitMode || 'drive';
-            currentEv.transitTime = '計算中...';
-            currentEv.transitTime = await computeTravelDuration(currentEv, nextEv, mode);
-            if (shouldSave) updateCloudData();
+            const cur = list[eIdx];
+            cur.transitTime = '計算中...';
+            cur.transitTime = await computeTravelDuration(cur, list[eIdx + 1], cur.transitMode || 'drive');
+            scheduleCloudSave(0);
         };
-
-        const onTransitModeChange = async (eIdx) => {
-            await recalculateSegment(eIdx, true);
-        };
-
-        const recalculateDayDriveTimes = async (dayIdx, shouldSave = false) => {
+        const onTransitModeChange = (eIdx) => recalculateSegment(eIdx);
+        const recalculateDayDriveTimes = async (dayIdx) => {
             const list = dayEvents.value[dayIdx];
             if (!Array.isArray(list) || list.length < 2) return;
             for (let i = 0; i < list.length - 1; i++) {
                 if (!list[i].transitMode) list[i].transitMode = 'drive';
                 list[i].transitTime = await computeTravelDuration(list[i], list[i + 1], list[i].transitMode);
             }
-            if (shouldSave) updateCloudData();
         };
 
         const defaultDayEvents = {
@@ -1427,11 +1108,8 @@ createApp({
                 { id: 102, category: '其他', name: '乐天租车济州Auto屋', time: '19:40', note: '辦理租車手續', transitMode: 'drive', transitTime: '12 分鐘', image: '', hours: '', ticket: '' },
                 { id: 103, category: '景點', name: 'Sukseongdo济州总店', time: '20:00', note: '晚餐烤黑豬肉', transitMode: 'drive', transitTime: '0 分鐘', image: '', hours: '', ticket: '' }
             ],
-            1: [],
-            2: [],
-            3: [
-                { id: 401, category: '航班', name: '濟州機場CJU ➔ 高雄機場KHH', time: '10:50', note: '1/6 回程返國', transitMode: 'drive', transitTime: '0 分鐘', image: '', hours: '', ticket: '', flightNo: 'IT 675' }
-            ]
+            1: [], 2: [],
+            3: [{ id: 401, category: '航班', name: '濟州機場CJU ➔ 高雄機場KHH', time: '10:50', note: '1/6 回程返國', transitMode: 'drive', transitTime: '0 分鐘', image: '', hours: '', ticket: '', flightNo: 'IT 675' }]
         };
 
         const defaultHotels = [
@@ -1472,53 +1150,42 @@ createApp({
             const rate = Number(krwToTwdRate.value) || 0.0238;
             return expenses.value.reduce((sum, e) => {
                 const krwVal = Number(e.krw || 0);
-                const rawTwd = krwVal > 0 ? (krwVal * rate) : Number(e.twd || 0);
-                return sum + ceilRound6(rawTwd);
+                return sum + ceilRound6(krwVal > 0 ? (krwVal * rate) : Number(e.twd || 0));
             }, 0);
         });
-
         const totalKrw = computed(() => expenses.value.reduce((sum, e) => sum + Number(e.krw || 0), 0));
 
         const cropImageStyle = computed(() => ({
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            transform: `translate(${cropOffset.value.x}px, ${cropOffset.value.y}px) scale(${cropScale.value})`,
-            cursor: isDragging.value ? 'grabbing' : 'grab'
+            width: '100%', height: '100%', objectFit: 'contain',
+            transform: `translate3d(${cropOffset.value.x}px, ${cropOffset.value.y}px, 0) scale(${cropScale.value})`,
+            cursor: isDragging.value ? 'grabbing' : 'grab',
+            willChange: 'transform'
         }));
 
         const computedSettlements = computed(() => {
             const pool = {};
             familyMembers.forEach(m => { pool[m] = 0; });
-
             expenses.value.forEach(e => {
                 if (e.payer === '公費') return;
                 const amt = ceilRound6(e.twd);
                 if (amt <= 0) return;
                 if (pool[e.payer] !== undefined) pool[e.payer] += amt;
                 const count = (e.shares || []).length;
-                if (count > 0) {
-                    const per = amt / count;
-                    e.shares.forEach(m => { if (pool[m] !== undefined) pool[m] -= per; });
-                }
+                if (count > 0) { const per = amt / count; e.shares.forEach(m => { if (pool[m] !== undefined) pool[m] -= per; }); }
             });
-
             const debtors = [], creditors = [];
             for (const [name, bal] of Object.entries(pool)) {
                 if (bal < -0.1) debtors.push({ name, bal: -bal });
                 else if (bal > 0.1) creditors.push({ name, bal });
             }
-
             const matrix = [];
             let i = 0, j = 0;
             while (i < debtors.length && j < creditors.length) {
                 const d = debtors[i], c = creditors[j];
                 const settleAmt = Math.min(d.bal, c.bal);
                 const key = `${d.name}_to_${c.name}`;
-                const isPaid = cloudPaidSettlements.value[key] || false;
-                matrix.push({ from: d.name, to: c.name, amount: ceilRound6(settleAmt), paid: isPaid });
-                d.bal -= settleAmt;
-                c.bal -= settleAmt;
+                matrix.push({ key, from: d.name, to: c.name, amount: ceilRound6(settleAmt), paid: !!cloudPaidSettlements.value[key] });
+                d.bal -= settleAmt; c.bal -= settleAmt;
                 if (d.bal <= 0.1) i++;
                 if (c.bal <= 0.1) j++;
             }
@@ -1527,31 +1194,9 @@ createApp({
 
         const settlementDone = computed(() => computedSettlements.value.length > 0 && computedSettlements.value.every(i => i.paid));
 
-        const updateCloudData = () => {
-            docRef.set({
-                tripTitle: tripTitle.value,
-                bannerImage: bannerImage.value,
-                dayEvents: dayEvents.value,
-                hotels: hotels.value,
-                flightInfo: flightInfo.value,
-                rentalInfo: rentalInfo.value,
-                shoppingList: shoppingList.value,
-                expenses: expenses.value,
-                luggageItems: luggageItems.value,
-                cloudPaidSettlements: cloudPaidSettlements.value
-            }, { merge: true }).then(() => {
-                triggerAllResizes();
-            }).catch(err => {
-                console.error("雲端儲存失敗:", err);
-                showToast('⚠️ 雲端儲存失敗，請檢查網路或圖片大小');
-            });
-        };
-
-        const toggleSettlementPaid = (idx) => {
-            const settle = computedSettlements.value[idx];
-            const key = `${settle.from}_to_${settle.to}`;
-            cloudPaidSettlements.value[key] = settle.paid;
-            updateCloudData();
+        const toggleSettlementPaid = (settle, checked) => {
+            cloudPaidSettlements.value = { ...cloudPaidSettlements.value, [settle.key]: checked };
+            scheduleCloudSave(0);
         };
 
         const copyShareLink = () => {
@@ -1561,148 +1206,107 @@ createApp({
         };
 
         const openAddModal = () => {
-            isEditMode.value = false;
-            editingIdx.value = null;
+            isEditMode.value = false; editingIdx.value = null;
             formEvent.value = { category: '景點', name: '', time: '10:00', note: '', image: '', transitMode: 'drive', transitTime: '12 分鐘', hours: '', ticket: '', targetDayIndex: selectedDayIndex.value };
-            modalOpen.value = true;
-            triggerAllResizes();
+            modalOpen.value = true; triggerAllResizes();
         };
-
         const openEditModal = (ev, idx) => {
-            isEditMode.value = true;
-            editingIdx.value = idx;
+            isEditMode.value = true; editingIdx.value = idx;
             formEvent.value = { ...ev, targetDayIndex: selectedDayIndex.value };
-            modalOpen.value = true;
-            triggerAllResizes();
+            modalOpen.value = true; triggerAllResizes();
         };
-
         const duplicateEvent = async (ev, idx) => {
             const dayIdx = selectedDayIndex.value;
-            if (!dayEvents.value[dayIdx]) dayEvents.value[dayIdx] = [];
-            const cloned = {
-                ...JSON.parse(JSON.stringify(ev)),
-                id: Date.now() + Math.floor(Math.random() * 1000)
-            };
+            const cloned = { ...JSON.parse(JSON.stringify(ev)), id: Date.now() + Math.floor(Math.random() * 1000) };
             dayEvents.value[dayIdx].splice(idx + 1, 0, cloned);
-            await recalculateDayDriveTimes(dayIdx, false);
-            updateCloudData();
+            await recalculateDayDriveTimes(dayIdx);
+            scheduleCloudSave(0);
             showToast(`已複製行程：${cloned.name || '未命名行程'}`);
         };
-
         const duplicateFromModal = async () => {
             const targetDay = Number(formEvent.value.targetDayIndex ?? selectedDayIndex.value);
-            if (!dayEvents.value[targetDay]) dayEvents.value[targetDay] = [];
-            const cloned = {
-                ...JSON.parse(JSON.stringify(formEvent.value)),
-                id: Date.now() + Math.floor(Math.random() * 1000)
-            };
+            const cloned = { ...JSON.parse(JSON.stringify(formEvent.value)), id: Date.now() + Math.floor(Math.random() * 1000) };
             delete cloned.targetDayIndex;
             dayEvents.value[targetDay].push(cloned);
             dayEvents.value[targetDay].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
             selectedDayIndex.value = targetDay;
-            await recalculateDayDriveTimes(targetDay, false);
-            modalOpen.value = false;
-            updateCloudData();
-            showToast(`已複製到 Day ${targetDay + 1}`);
+            await recalculateDayDriveTimes(targetDay);
+            modalOpen.value = false; scheduleCloudSave(0);
         };
-
         const saveEvent = async () => {
             const targetDay = formEvent.value.targetDayIndex;
             if (!dayEvents.value[targetDay]) dayEvents.value[targetDay] = [];
-
             if (isEditMode.value) {
-                if (targetDay === selectedDayIndex.value) {
-                    dayEvents.value[selectedDayIndex.value][editingIdx.value] = { ...formEvent.value };
-                } else {
-                    dayEvents.value[selectedDayIndex.value].splice(editingIdx.value, 1);
-                    dayEvents.value[targetDay].push({ ...formEvent.value });
-                    selectedDayIndex.value = targetDay;
-                }
+                if (targetDay === selectedDayIndex.value) dayEvents.value[selectedDayIndex.value][editingIdx.value] = { ...formEvent.value };
+                else { dayEvents.value[selectedDayIndex.value].splice(editingIdx.value, 1); dayEvents.value[targetDay].push({ ...formEvent.value }); selectedDayIndex.value = targetDay; }
             } else {
                 formEvent.value.id = Date.now();
                 dayEvents.value[targetDay].push({ ...formEvent.value });
                 selectedDayIndex.value = targetDay;
             }
-
             dayEvents.value[targetDay].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-            await recalculateDayDriveTimes(targetDay, false);
-            modalOpen.value = false;
-            updateCloudData();
+            await recalculateDayDriveTimes(targetDay);
+            modalOpen.value = false; scheduleCloudSave(0);
         };
-
         const confirmDeleteEvent = async () => {
             if (confirm("🚨 確定要刪除這筆行程項目嗎？")) {
                 dayEvents.value[selectedDayIndex.value].splice(editingIdx.value, 1);
-                await recalculateDayDriveTimes(selectedDayIndex.value, false);
-                modalOpen.value = false;
-                updateCloudData();
+                await recalculateDayDriveTimes(selectedDayIndex.value);
+                modalOpen.value = false; scheduleCloudSave(0);
             }
         };
-
         const moveEvent = async (eIdx, step) => {
             const target = eIdx + step;
             const arr = dayEvents.value[selectedDayIndex.value];
             if (target >= 0 && target < arr.length) {
-                const temp = arr[eIdx];
-                arr[eIdx] = arr[target];
-                arr[target] = temp;
-                await recalculateDayDriveTimes(selectedDayIndex.value, false);
-                updateCloudData();
+                [arr[eIdx], arr[target]] = [arr[target], arr[eIdx]];
+                await recalculateDayDriveTimes(selectedDayIndex.value);
+                scheduleCloudSave(0);
             }
         };
 
         const triggerCropModal = (e, targetIdx, type = 'shopping') => {
             const file = e.target.files[0];
-            if (file) {
-                showToast('🗜️ 正在自動壓縮圖片...');
-                const reader = new FileReader();
-                reader.onload = async (event) => {
-                    const preCompressed = await compressDataUrl(event.target.result, 1600, 0.85, 550 * 1024);
-                    cropSourceUrl.value = preCompressed;
-                    cropTargetIndex.value = targetIdx;
-                    cropModuleType.value = type;
-                    cropScale.value = 1.0;
-                    cropOffset.value = { x: 0, y: 0 };
-                    cropModalOpen.value = true;
-                    toastMessage.value = '';
-                };
-                reader.readAsDataURL(file);
-                e.target.value = '';
-            }
+            if (!file) return;
+            showToast('🗜️ 正在自動壓縮圖片...');
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+                const preCompressed = await compressDataUrl(event.target.result, 1600, 0.85, 550 * 1024);
+                cropSourceUrl.value = preCompressed;
+                cropTargetIndex.value = targetIdx;
+                cropModuleType.value = type;
+                cropScale.value = 1.0;
+                cropOffset.value = { x: 0, y: 0 };
+                cropModalOpen.value = true;
+                toastMessage.value = '';
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
         };
 
-        const getTouchDistance = (touches) => {
-            const dx = touches[0].clientX - touches[1].clientX;
-            const dy = touches[0].clientY - touches[1].clientY;
-            return Math.sqrt(dx * dx + dy * dy);
-        };
-
+        const getTouchDistance = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
         const startDrag = (e) => {
-            if (e.touches && e.touches.length === 2) {
-                isDragging.value = false;
-                startTouchDist.value = getTouchDistance(e.touches);
-            } else {
+            if (e.touches && e.touches.length === 2) { isDragging.value = false; startTouchDist.value = getTouchDistance(e.touches); }
+            else {
                 isDragging.value = true;
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-                startMousePos.value = { x: clientX - cropOffset.value.x, y: clientY - cropOffset.value.y };
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                startMousePos.value = { x: cx - cropOffset.value.x, y: cy - cropOffset.value.y };
             }
         };
-
         const onDrag = (e) => {
             if (e.touches && e.touches.length === 2) {
-                const currentDist = getTouchDistance(e.touches);
-                const factor = currentDist / startTouchDist.value;
-                cropScale.value = Math.max(0.3, Math.min(5.0, cropScale.value * factor));
-                startTouchDist.value = currentDist;
-            } else {
-                if (!isDragging.value) return;
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-                cropOffset.value = { x: clientX - startMousePos.value.x, y: clientY - startMousePos.value.y };
+                e.preventDefault();
+                const d = getTouchDistance(e.touches);
+                cropScale.value = Math.max(0.3, Math.min(5.0, cropScale.value * (d / startTouchDist.value)));
+                startTouchDist.value = d;
+            } else if (isDragging.value) {
+                if (e.touches) e.preventDefault();
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                cropOffset.value = { x: cx - startMousePos.value.x, y: cy - startMousePos.value.y };
             }
         };
-
         const endDrag = () => { isDragging.value = false; };
         const changeScale = (val) => { cropScale.value = Math.max(0.3, Math.min(5.0, cropScale.value + val)); };
 
@@ -1712,141 +1316,111 @@ createApp({
             img.onload = async () => {
                 const canvas = document.createElement('canvas');
                 const cropAreaEl = document.getElementById('cropArea');
-                const displayWidth = cropAreaEl ? cropAreaEl.clientWidth : 256;
-                const displayHeight = cropAreaEl ? cropAreaEl.clientHeight : 256;
-                let maxBytes = 120 * 1024;
-                let quality = 0.72;
+                const displayWidth = cropAreaEl ? cropAreaEl.clientWidth : 272;
+                const displayHeight = cropAreaEl ? cropAreaEl.clientHeight : 204;
+                let maxBytes = 90 * 1024, quality = 0.72;
                 if (cropModuleType.value === 'banner') { canvas.width = 768; canvas.height = 512; maxBytes = 240 * 1024; quality = 0.78; }
                 else if (cropModuleType.value === 'hotel') { canvas.width = 600; canvas.height = 330; maxBytes = 180 * 1024; quality = 0.75; }
-                else { canvas.width = 250; canvas.height = 250; maxBytes = 90 * 1024; quality = 0.72; }
+                else { canvas.width = 400; canvas.height = 300; maxBytes = 95 * 1024; quality = 0.74; } // 4:3 對齊購物卡片
                 const ctx = canvas.getContext('2d');
                 let renderW, renderH;
-                const imgRatio = img.width / img.height;
-                const areaRatio = displayWidth / displayHeight;
+                const imgRatio = img.width / img.height, areaRatio = displayWidth / displayHeight;
                 if (imgRatio > areaRatio) { renderW = displayWidth; renderH = displayWidth / imgRatio; }
                 else { renderH = displayHeight; renderW = displayHeight * imgRatio; }
                 const finalScale = cropScale.value * (renderW / img.width) * (canvas.width / displayWidth);
-                const canvasOffsetX = cropOffset.value.x * (canvas.width / displayWidth);
-                const canvasOffsetY = cropOffset.value.y * (canvas.height / displayHeight);
-                ctx.fillStyle = '#E6F2FE';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                ctx.translate(canvas.width / 2 + canvasOffsetX, canvas.height / 2 + canvasOffsetY);
+                ctx.fillStyle = '#E6F2FE'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.translate(canvas.width / 2 + cropOffset.value.x * (canvas.width / displayWidth), canvas.height / 2 + cropOffset.value.y * (canvas.height / displayHeight));
                 ctx.scale(finalScale, finalScale);
                 ctx.drawImage(img, -img.width / 2, -img.height / 2);
 
-                const rawBase64 = canvas.toDataURL('image/jpeg', quality);
-                const finalBase64 = await compressDataUrl(rawBase64, Math.max(canvas.width, canvas.height), quality, maxBytes);
-
-                if (cropModuleType.value === 'banner') {
-                    bannerImage.value = finalBase64;
-                    updateCloudData();
-                } else if (cropModuleType.value === 'schedule') {
+                const finalBase64 = await compressDataUrl(canvas.toDataURL('image/jpeg', quality), Math.max(canvas.width, canvas.height), quality, maxBytes);
+                if (cropModuleType.value === 'banner') bannerImage.value = finalBase64;
+                else if (cropModuleType.value === 'schedule') {
                     formEvent.value.image = finalBase64;
-                    if (isEditMode.value && editingIdx.value !== null) {
-                        dayEvents.value[selectedDayIndex.value][editingIdx.value].image = finalBase64;
-                        updateCloudData();
-                    }
-                } else if (cropModuleType.value === 'hotel') {
-                    hotels.value[cropTargetIndex.value].img = finalBase64;
-                    updateCloudData();
-                } else {
-                    shoppingList.value[cropTargetIndex.value].image = finalBase64;
-                    updateCloudData();
-                }
+                    if (isEditMode.value && editingIdx.value !== null) dayEvents.value[selectedDayIndex.value][editingIdx.value].image = finalBase64;
+                } else if (cropModuleType.value === 'hotel') hotels.value[cropTargetIndex.value].img = finalBase64;
+                else shoppingList.value[cropTargetIndex.value].image = finalBase64;
+
                 cropModalOpen.value = false;
+                scheduleCloudSave(0);
                 showToast('✅ 圖片已自動壓縮並儲存');
             };
         };
 
-        const addShoppingItem = () => { shoppingList.value.push({ id: Date.now(), name: '', image: '', purchased: false }); updateCloudData(); };
+        const addShoppingItem = () => { shoppingList.value.push({ id: Date.now(), name: '', image: '', purchased: false }); scheduleCloudSave(0); };
         const deleteShoppingItem = (idx) => {
             const target = shoppingList.value[idx];
-            const label = target?.name ? `「${target.name}」` : '這個商品';
-            if (confirm(`確定要刪除${label}嗎？`)) {
-                shoppingList.value.splice(idx, 1);
-                updateCloudData();
-                showToast('已刪除購物清單項目');
+            if (confirm(`確定要刪除${target?.name ? `「${target.name}」` : '這個商品'}嗎？`)) {
+                shoppingList.value.splice(idx, 1); scheduleCloudSave(0); showToast('已刪除購物清單項目');
             }
         };
 
+        // 購物清單：長按 500ms 才進入拖曳模式，一般上下滑動直接取消計時器
         const handleShoppingTouchStart = (e, index) => {
-            if (e.target.closest('button') || e.target.closest('input') || e.target.closest('label')) return;
-            isLongPressed = false;
-            draggingShoppingIndex.value = index;
-            longPressTimer = setTimeout(() => { isLongPressed = true; if (navigator.vibrate) navigator.vibrate(50); }, 500);
+            if (e.target.closest('button, input, label')) return;
+            const t = e.touches[0];
+            touchStartPos = { x: t.clientX, y: t.clientY };
+            isDraggingReorder = false;
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(() => {
+                isDraggingReorder = true;
+                draggingShoppingIndex.value = index;
+                if (navigator.vibrate) navigator.vibrate(40);
+                showToast('↕️ 已進入排序模式，上下拖曳即可換位');
+            }, 500);
         };
         const handleShoppingTouchMove = (e) => {
-            if (draggingShoppingIndex.value === null) return;
-            if (!isLongPressed) { clearTimeout(longPressTimer); draggingShoppingIndex.value = null; return; }
+            const t = e.touches[0];
+            if (!isDraggingReorder) {
+                if (Math.hypot(t.clientX - touchStartPos.x, t.clientY - touchStartPos.y) > 10) {
+                    clearTimeout(longPressTimer);
+                }
+                return;
+            }
             e.preventDefault();
-            const touch = e.touches[0];
-            const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
-            if (!targetEl) return;
-            const currentItemEl = targetEl.closest('.shopping-item-card');
-            if (currentItemEl && currentItemEl.dataset.index !== undefined) {
-                const targetIndex = parseInt(currentItemEl.dataset.index, 10);
-                if (targetIndex !== draggingShoppingIndex.value) {
-                    const temp = shoppingList.value[draggingShoppingIndex.value];
-                    shoppingList.value[draggingShoppingIndex.value] = shoppingList.value[targetIndex];
-                    shoppingList.value[targetIndex] = temp;
+            const targetEl = document.elementFromPoint(t.clientX, t.clientY)?.closest('.shopping-item-card');
+            if (targetEl && targetEl.dataset.index !== undefined) {
+                const targetIndex = parseInt(targetEl.dataset.index, 10);
+                if (targetIndex !== draggingShoppingIndex.value && draggingShoppingIndex.value !== null) {
+                    const arr = shoppingList.value;
+                    const [moved] = arr.splice(draggingShoppingIndex.value, 1);
+                    arr.splice(targetIndex, 0, moved);
                     draggingShoppingIndex.value = targetIndex;
                 }
             }
         };
         const handleShoppingTouchEnd = () => {
             clearTimeout(longPressTimer);
-            if (isLongPressed && draggingShoppingIndex.value !== null) { updateCloudData(); }
+            if (isDraggingReorder) scheduleCloudSave(150);
             draggingShoppingIndex.value = null;
-            isLongPressed = false;
+            isDraggingReorder = false;
         };
 
-        const openExpenseModal = () => {
-            formExpense.value = { category: '飲食', name: '', date: '2026-01-03', krw: null, twd: null, payer: '曾曾', shares: [...familyMembers], payMethod: '現金' };
-            expenseModalOpen.value = true;
-        };
+        const openExpenseModal = () => { formExpense.value = { category: '飲食', name: '', date: '2026-01-03', krw: null, twd: null, payer: '曾曾', shares: [...familyMembers], payMethod: '現金' }; expenseModalOpen.value = true; };
         const saveExpenseItem = () => {
             formExpense.value.id = Date.now();
             const krwVal = Number(formExpense.value.krw || 0);
-            const rawTwd = formExpense.value.twd !== null && formExpense.value.twd !== ''
-                ? Number(formExpense.value.twd)
-                : krwVal * krwToTwdRate.value;
+            const rawTwd = formExpense.value.twd !== null && formExpense.value.twd !== '' ? Number(formExpense.value.twd) : krwVal * krwToTwdRate.value;
             formExpense.value.twd = ceilRound6(rawTwd);
             expenses.value.push({ ...formExpense.value });
-            expenseModalOpen.value = false;
-            updateCloudData();
+            expenseModalOpen.value = false; scheduleCloudSave(0);
         };
-        const deleteExpenseItem = (id) => {
-            if (confirm("確定要移除開支嗎？")) {
-                expenses.value = expenses.value.filter(e => e.id !== id);
-                updateCloudData();
-            }
-        };
+        const deleteExpenseItem = (id) => { if (confirm("確定要移除開支嗎？")) { expenses.value = expenses.value.filter(e => e.id !== id); scheduleCloudSave(0); } };
 
         const convertCurrency = (type) => {
             const rate = Number(krwToTwdRate.value) || 0.0238;
-            if (type === 'krw') {
-                const val = Number(calcKrw.value);
-                calcTwd.value = val > 0 ? ceilRound6(val * rate) : null;
-            } else if (type === 'twd') {
-                const val = Number(calcTwd.value);
-                calcKrw.value = val > 0 ? ceilRound6(val / rate) : null;
-            }
+            if (type === 'krw') { const v = Number(calcKrw.value); calcTwd.value = v > 0 ? ceilRound6(v * rate) : null; }
+            else { const v = Number(calcTwd.value); calcKrw.value = v > 0 ? ceilRound6(v / rate) : null; }
         };
-
         const syncExpenseCurrency = (type) => {
             const rate = Number(krwToTwdRate.value) || 0.0238;
-            if (type === 'krw') {
-                const val = Number(formExpense.value.krw);
-                formExpense.value.twd = val > 0 ? ceilRound6(val * rate) : null;
-            } else if (type === 'twd') {
-                const val = Number(formExpense.value.twd);
-                formExpense.value.krw = val > 0 ? ceilRound6(val / rate) : null;
-            }
+            if (type === 'krw') { const v = Number(formExpense.value.krw); formExpense.value.twd = v > 0 ? ceilRound6(v * rate) : null; }
+            else { const v = Number(formExpense.value.twd); formExpense.value.krw = v > 0 ? ceilRound6(v / rate) : null; }
         };
 
         const getLuggageByCategory = (cat) => luggageItems.value.filter(l => l.category === cat);
-        const addLuggageItem = (cat) => { luggageItems.value.push({ id: Date.now(), category: cat, name: '', qty: 1, checked: false }); updateCloudData(); };
-        const deleteLuggageItem = (id) => { luggageItems.value = luggageItems.value.filter(l => l.id !== id); updateCloudData(); };
+        const addLuggageItem = (cat) => { luggageItems.value.push({ id: Date.now(), category: cat, name: '', qty: 1, checked: false }); scheduleCloudSave(0); };
+        const deleteLuggageItem = (id) => { luggageItems.value = luggageItems.value.filter(l => l.id !== id); scheduleCloudSave(0); };
 
         const getCategoryEmoji = (cat) => ({ '景點': '⛄', '住宿': '🏨', '美食': '🍲', '購物': '🛍️', '航班': '✈️', '其他': '❄️' }[cat] || '📍');
         const getCategoryBg = (cat) => ({ '景點': 'bg-sky-500', '住宿': 'bg-emerald-500', '美食': 'bg-orange-400', '購物': 'bg-pink-400', '航班': 'bg-indigo-500', '其他': 'bg-amber-400' }[cat] || 'bg-sky-500');
@@ -1857,6 +1431,7 @@ createApp({
             fetchDailyExchangeRate();
             fetchJejuWeather();
             docRef.onSnapshot((doc) => {
+                isApplyingRemoteSnapshot = true;
                 if (doc.exists) {
                     const parsed = doc.data();
                     if (parsed.tripTitle) tripTitle.value = parsed.tripTitle;
@@ -1876,11 +1451,10 @@ createApp({
                     triggerAllResizes();
                 } else {
                     isCloudLoaded.value = true;
-                    updateCloudData();
+                    flushCloudData();
                 }
-            }, () => {
-                isCloudLoaded.value = true;
-            });
+                setTimeout(() => { isApplyingRemoteSnapshot = false; }, 50);
+            }, () => { isCloudLoaded.value = true; });
         });
 
         return {
@@ -1897,7 +1471,7 @@ createApp({
             addShoppingItem, deleteShoppingItem, handleShoppingTouchStart, handleShoppingTouchMove, handleShoppingTouchEnd,
             openExpenseModal, saveExpenseItem, deleteExpenseItem, convertCurrency, syncExpenseCurrency,
             getLuggageByCategory, addLuggageItem, deleteLuggageItem, getCategoryEmoji, getCategoryBg, getExpenseBadgeBg, formatNumber, ceilInt: ceilRound6,
-            updateCloudData, toggleSettlementPaid, copyShareLink,
+            scheduleCloudSave, toggleSettlementPaid, copyShareLink,
             cropModalOpen, cropSourceUrl, cropScale, cropImageStyle, isDragging, cropModuleType, cropTargetIndex,
             triggerCropModal, startDrag, onDrag, endDrag, changeScale, executeCrop
         };
