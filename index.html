@@ -120,7 +120,7 @@
 
 <div id="app" class="max-w-md mx-auto bg-[#F7FBFF] min-h-screen shadow-2xl relative flex flex-col border-x-4 border-[#B6CFE7] pb-36">
 
-    <!-- 複製成功提示 -->
+    <!-- 複製/壓縮提示 -->
     <div v-if="toastMessage" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#273852]/90 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg border border-sky-300/60">
         {{ toastMessage }}
     </div>
@@ -871,6 +871,43 @@ const ceilRound6 = (num) => {
     return Math.ceil(rounded6);
 };
 
+// 自動壓縮圖片工具（限制最大邊長與檔案大小，避免 Firestore 超過 1MB 上限）
+const compressDataUrl = (dataUrl, maxSide = 1280, quality = 0.78, maxBytes = 420 * 1024) => {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxSide || h > maxSide) {
+                if (w >= h) {
+                    h = Math.round((h * maxSide) / w);
+                    w = maxSide;
+                } else {
+                    w = Math.round((w * maxSide) / h);
+                    h = maxSide;
+                }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, w);
+            canvas.height = Math.max(1, h);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#E6F2FE';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            let q = quality;
+            let out = canvas.toDataURL('image/jpeg', q);
+            while (out.length > maxBytes && q > 0.35) {
+                q = Math.max(0.35, q - 0.12);
+                out = canvas.toDataURL('image/jpeg', q);
+            }
+            resolve(out);
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+    });
+};
+
 createApp({
     setup() {
         const familyMembers = ['曾曾', '美津', '品翰', '小絜', '美玲', '美雅'];
@@ -1504,7 +1541,10 @@ createApp({
                 cloudPaidSettlements: cloudPaidSettlements.value
             }, { merge: true }).then(() => {
                 triggerAllResizes();
-            }).catch(err => console.error("雲端儲存失敗:", err));
+            }).catch(err => {
+                console.error("雲端儲存失敗:", err);
+                showToast('⚠️ 雲端儲存失敗，請檢查網路或圖片大小');
+            });
         };
 
         const toggleSettlementPaid = (idx) => {
@@ -1614,14 +1654,17 @@ createApp({
         const triggerCropModal = (e, targetIdx, type = 'shopping') => {
             const file = e.target.files[0];
             if (file) {
+                showToast('🗜️ 正在自動壓縮圖片...');
                 const reader = new FileReader();
-                reader.onload = (event) => {
-                    cropSourceUrl.value = event.target.result;
+                reader.onload = async (event) => {
+                    const preCompressed = await compressDataUrl(event.target.result, 1600, 0.85, 550 * 1024);
+                    cropSourceUrl.value = preCompressed;
                     cropTargetIndex.value = targetIdx;
                     cropModuleType.value = type;
                     cropScale.value = 1.0;
                     cropOffset.value = { x: 0, y: 0 };
                     cropModalOpen.value = true;
+                    toastMessage.value = '';
                 };
                 reader.readAsDataURL(file);
                 e.target.value = '';
@@ -1666,14 +1709,16 @@ createApp({
         const executeCrop = () => {
             const img = new Image();
             img.src = cropSourceUrl.value;
-            img.onload = () => {
+            img.onload = async () => {
                 const canvas = document.createElement('canvas');
                 const cropAreaEl = document.getElementById('cropArea');
                 const displayWidth = cropAreaEl ? cropAreaEl.clientWidth : 256;
                 const displayHeight = cropAreaEl ? cropAreaEl.clientHeight : 256;
-                if (cropModuleType.value === 'banner') { canvas.width = 768; canvas.height = 512; }
-                else if (cropModuleType.value === 'hotel') { canvas.width = 600; canvas.height = 330; }
-                else { canvas.width = 250; canvas.height = 250; }
+                let maxBytes = 120 * 1024;
+                let quality = 0.72;
+                if (cropModuleType.value === 'banner') { canvas.width = 768; canvas.height = 512; maxBytes = 240 * 1024; quality = 0.78; }
+                else if (cropModuleType.value === 'hotel') { canvas.width = 600; canvas.height = 330; maxBytes = 180 * 1024; quality = 0.75; }
+                else { canvas.width = 250; canvas.height = 250; maxBytes = 90 * 1024; quality = 0.72; }
                 const ctx = canvas.getContext('2d');
                 let renderW, renderH;
                 const imgRatio = img.width / img.height;
@@ -1688,7 +1733,9 @@ createApp({
                 ctx.translate(canvas.width / 2 + canvasOffsetX, canvas.height / 2 + canvasOffsetY);
                 ctx.scale(finalScale, finalScale);
                 ctx.drawImage(img, -img.width / 2, -img.height / 2);
-                const finalBase64 = canvas.toDataURL('image/jpeg', 0.55);
+
+                const rawBase64 = canvas.toDataURL('image/jpeg', quality);
+                const finalBase64 = await compressDataUrl(rawBase64, Math.max(canvas.width, canvas.height), quality, maxBytes);
 
                 if (cropModuleType.value === 'banner') {
                     bannerImage.value = finalBase64;
@@ -1707,11 +1754,20 @@ createApp({
                     updateCloudData();
                 }
                 cropModalOpen.value = false;
+                showToast('✅ 圖片已自動壓縮並儲存');
             };
         };
 
         const addShoppingItem = () => { shoppingList.value.push({ id: Date.now(), name: '', image: '', purchased: false }); updateCloudData(); };
-        const deleteShoppingItem = (idx) => { shoppingList.value.splice(idx, 1); updateCloudData(); };
+        const deleteShoppingItem = (idx) => {
+            const target = shoppingList.value[idx];
+            const label = target?.name ? `「${target.name}」` : '這個商品';
+            if (confirm(`確定要刪除${label}嗎？`)) {
+                shoppingList.value.splice(idx, 1);
+                updateCloudData();
+                showToast('已刪除購物清單項目');
+            }
+        };
 
         const handleShoppingTouchStart = (e, index) => {
             if (e.target.closest('button') || e.target.closest('input') || e.target.closest('label')) return;
