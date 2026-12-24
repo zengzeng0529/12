@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>濟州雪景之旅</title>
+    <!-- iOS / Android / 瀏覽器桌面圖示 -->
+    <link rel="apple-touch-icon" sizes="180x180" href="./jeju-icon.png">
+    <link rel="icon" type="image/png" sizes="180x180" href="./jeju-icon.png">
+    <meta name="apple-mobile-web-app-title" content="濟州雪景">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#F4F9FF">
+
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
@@ -471,7 +478,7 @@
             </div>
         </div>
 
-        <!-- 購物清單 TAB（已移除提示區塊與相機符號，直接點擊圖片即可上傳/更新） -->
+        <!-- 購物清單 TAB -->
         <div v-if="currentTab === 'shopping'" class="space-y-4">
             <div class="grid grid-cols-2 gap-3 shopping-grid">
                 <div v-for="(item, sIdx) in shoppingList"
@@ -487,7 +494,6 @@
                         <i class="fa-solid fa-xmark"></i>
                     </button>
 
-                    <!-- 直接點選圖片區域即可上傳/更換照片，移除右下角相機符號 -->
                     <label title="點選圖片可上傳或更換照片" class="w-full aspect-[4/3] bg-[#F2F8FF] overflow-hidden border-b-2 border-dashed border-[#C9DBEF] flex items-center justify-center relative shadow-inner flex-shrink-0 cursor-pointer">
                         <img v-if="item.image" :src="item.image" class="w-full h-full object-cover object-center pointer-events-none" loading="lazy" decoding="async">
                         <div v-else class="text-center text-slate-400 p-2 pointer-events-none">
@@ -705,7 +711,7 @@
         </div>
     </div>
 
-    <!-- 裁切 Modal（購物清單改為 4:3 對齊卡片） -->
+    <!-- 裁切 Modal -->
     <div v-if="cropModalOpen" class="fixed inset-0 bg-[#273852]/80 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-[32px] w-full max-w-sm p-5 border-4 border-[#B6CFE7] shadow-2xl flex flex-col items-center space-y-4">
             <div class="w-full flex justify-between items-center border-b pb-2 border-[#C9DBEF]">
@@ -1271,7 +1277,7 @@ createApp({
                 let maxBytes = 90 * 1024, quality = 0.72;
                 if (cropModuleType.value === 'banner') { canvas.width = 768; canvas.height = 512; maxBytes = 240 * 1024; quality = 0.78; }
                 else if (cropModuleType.value === 'hotel') { canvas.width = 600; canvas.height = 330; maxBytes = 180 * 1024; quality = 0.75; }
-                else { canvas.width = 400; canvas.height = 300; maxBytes = 95 * 1024; quality = 0.74; } // 4:3 對齊購物卡片
+                else { canvas.width = 400; canvas.height = 300; maxBytes = 95 * 1024; quality = 0.74; }
                 const ctx = canvas.getContext('2d');
                 let renderW, renderH;
                 const imgRatio = img.width / img.height, areaRatio = displayWidth / displayHeight;
