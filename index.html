@@ -27,30 +27,6 @@
             overflow-x: hidden;
         }
 
-        .snow-layer {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 30;
-            overflow: hidden;
-            contain: strict;
-        }
-
-        .snowflake {
-            position: absolute;
-            top: -24px;
-            color: #FFFFFF;
-            text-shadow: 0 1px 4px rgba(100, 165, 220, 0.7);
-            animation: snowfall linear infinite;
-            will-change: transform, opacity;
-        }
-
-        @keyframes snowfall {
-            0% { transform: translate3d(0, -24px, 0) rotate(0deg); opacity: 0.9; }
-            50% { transform: translate3d(12px, 50vh, 0) rotate(180deg); opacity: 1; }
-            100% { transform: translate3d(-12px, 105vh, 0) rotate(360deg); opacity: 0.55; }
-        }
-
         .handbook-card {
             border-radius: 24px;
             border: 2.5px solid #BEC3D2;
@@ -120,10 +96,6 @@
     </style>
 </head>
 <body class="antialiased select-none">
-
-<div class="snow-layer" aria-hidden="true">
-    <span v-for="flake in snowflakes" :key="flake.id" class="snowflake" :style="flake.style">❄</span>
-</div>
 
 <div id="app" class="max-w-md mx-auto bg-[#F7FBFF] min-h-screen shadow-2xl relative flex flex-col border-x-4 border-[#B6CFE7] pb-36">
 
@@ -499,12 +471,8 @@
             </div>
         </div>
 
-        <!-- 購物清單 TAB（修正比例 4:3 + 順暢滑動與長按拖曳） -->
+        <!-- 購物清單 TAB（已移除提示區塊與相機符號，直接點擊圖片即可上傳/更新） -->
         <div v-if="currentTab === 'shopping'" class="space-y-4">
-            <div class="text-center text-[11px] text-sky-800 font-bold bg-[#EBF4FF] py-1.5 px-3 rounded-xl border border-[#B6CFE7]">
-                💡 提示：上下滑動不卡頓；<b>長按 0.5 秒</b>後再拖曳即可調整排序，點相機可換照。
-            </div>
-
             <div class="grid grid-cols-2 gap-3 shopping-grid">
                 <div v-for="(item, sIdx) in shoppingList"
                      :key="item.id || sIdx"
@@ -519,23 +487,15 @@
                         <i class="fa-solid fa-xmark"></i>
                     </button>
 
-                    <!-- 與裁切框一致的 4:3 比例，高度維持夠大不縮水 -->
-                    <div class="w-full aspect-[4/3] bg-[#F2F8FF] overflow-hidden border-b-2 border-dashed border-[#C9DBEF] flex items-center justify-center relative shadow-inner group flex-shrink-0">
+                    <!-- 直接點選圖片區域即可上傳/更換照片，移除右下角相機符號 -->
+                    <label title="點選圖片可上傳或更換照片" class="w-full aspect-[4/3] bg-[#F2F8FF] overflow-hidden border-b-2 border-dashed border-[#C9DBEF] flex items-center justify-center relative shadow-inner flex-shrink-0 cursor-pointer">
                         <img v-if="item.image" :src="item.image" class="w-full h-full object-cover object-center pointer-events-none" loading="lazy" decoding="async">
                         <div v-else class="text-center text-slate-400 p-2 pointer-events-none">
                             <i class="fa-solid fa-camera text-xl mb-1 text-sky-400"></i>
                             <div class="text-[10px] font-bold">上傳商品照片</div>
                         </div>
-
-                        <!-- 僅左下角/右下角相機徽章或無圖時可點上傳，避免滑動時誤觸 -->
-                        <label v-if="!item.image" class="absolute inset-0 z-10 cursor-pointer">
-                            <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
-                        </label>
-                        <label v-else title="更換照片" class="absolute bottom-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#273852]/70 text-white flex items-center justify-center text-[11px] cursor-pointer hover:bg-sky-600">
-                            <i class="fa-solid fa-camera"></i>
-                            <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
-                        </label>
-                    </div>
+                        <input type="file" accept="image/*" @change="triggerCropModal($event, sIdx, 'shopping')" class="hidden">
+                    </label>
 
                     <div class="p-2.5 flex flex-col justify-between flex-1 gap-2">
                         <div class="flex items-center gap-1 bg-[#F7FBFF] pr-1.5 rounded-lg border border-[#C9DBEF] focus-within:border-sky-400">
@@ -926,16 +886,6 @@ createApp({
         let longPressTimer = null;
         let isDraggingReorder = false;
         let touchStartPos = { x: 0, y: 0 };
-
-        const snowflakes = Array.from({ length: 12 }, (_, i) => ({
-            id: i,
-            style: {
-                left: `${(i * 8.3) % 100}%`,
-                fontSize: `${11 + (i % 3) * 4}px`,
-                animationDuration: `${8 + (i % 4) * 2.5}s`,
-                animationDelay: `${-(i % 6) * 1.4}s`
-            }
-        }));
 
         const weatherData = ref({ temp: '--', feelsLike: '--', description: '正在讀取 Open-Meteo 濟州島天氣...', icon: '⛄', forecast: [] });
 
@@ -1458,7 +1408,7 @@ createApp({
         });
 
         return {
-            familyMembers, isCloudLoaded, snowflakes, currentTab, tripTitle, titleInputRef, focusTitleInput, toastMessage, defaultBannerImage, bannerImage, selectedDayIndex, days, dayEvents, hotels,
+            familyMembers, isCloudLoaded, currentTab, tripTitle, titleInputRef, focusTitleInput, toastMessage, defaultBannerImage, bannerImage, selectedDayIndex, days, dayEvents, hotels,
             flightInfo, rentalInfo, editingFlights, editingRental, editingHotelIdx,
             toggleEditFlights, toggleEditRental, toggleHotelEdit,
             shoppingList, expenses, luggageItems,
