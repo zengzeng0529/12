@@ -1029,8 +1029,8 @@ createApp({
             let changed = 0;
 
             for (const item of shoppingList.value) {
-                if (isBase64Image(item.image) && item.image.length > 36 * 1024) {
-                    const nextImg = await smartEncodeImage(item.image, 480, 360, 34 * 1024, 0.78);
+                if (isBase64Image(item.image) && item.image.length > 24 * 1024) {
+                    const nextImg = await smartEncodeImage(item.image, 360, 270, 24 * 1024, 0.74);
                     if (nextImg.length < item.image.length) {
                         item.image = nextImg;
                         changed++;
@@ -1409,13 +1409,15 @@ createApp({
                 const displayWidth = cropAreaEl ? cropAreaEl.clientWidth : 272;
                 const displayHeight = cropAreaEl ? cropAreaEl.clientHeight : 204;
 
-                let maxChars = 54 * 1024, startQuality = 0.84;
+                let maxChars = 24 * 1024, startQuality = 0.78;
                 if (cropModuleType.value === 'banner') {
                     canvas.width = 960; canvas.height = 640; maxChars = 135 * 1024; startQuality = 0.84;
                 } else if (cropModuleType.value === 'hotel') {
                     canvas.width = 840; canvas.height = 462; maxChars = 95 * 1024; startQuality = 0.84;
-                } else {
+                } else if (cropModuleType.value === 'schedule') {
                     canvas.width = 560; canvas.height = 420; maxChars = 52 * 1024; startQuality = 0.84;
+                } else {
+                    canvas.width = 360; canvas.height = 270; maxChars = 24 * 1024; startQuality = 0.78;
                 }
 
                 const ctx = canvas.getContext('2d');
