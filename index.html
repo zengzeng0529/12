@@ -145,11 +145,16 @@
     <main v-else class="flex-1 p-4 bg-[#F7FBFF]">
 
         <!-- 雲端文件容量指示條 -->
-        <div class="mb-3 px-3 py-1.5 rounded-xl bg-white border border-[#C9DBEF] flex items-center justify-between text-[10px] font-bold text-slate-600">
+        <div class="mb-3 px-3 py-1.5 rounded-xl bg-white border border-[#C9DBEF] flex items-center justify-between text-[10px] font-bold text-slate-600 gap-2">
             <span>☁️ 雲端文件容量：{{ cloudUsagePercent }}%（{{ formatKb(cloudPayloadBytes) }} / 950 KB）</span>
-            <span :class="cloudPayloadBytes > 820 * 1024 ? 'text-rose-600' : 'text-emerald-600'">
-                {{ cloudPayloadBytes > 820 * 1024 ? '建議清理舊圖' : '空間充足' }}
-            </span>
+            <div class="flex items-center gap-1.5">
+                <button type="button" @click="compactAllExistingImages(true)" class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-300 cursor-pointer">
+                    瘦身舊圖
+                </button>
+                <span :class="cloudPayloadBytes > 820 * 1024 ? 'text-rose-600' : 'text-emerald-600'">
+                    {{ cloudPayloadBytes > 820 * 1024 ? '建議清理舊圖' : '空間充足' }}
+                </span>
+            </div>
         </div>
 
         <!-- 行程 TAB -->
@@ -519,9 +524,15 @@
                             </label>
                         </div>
                         <div class="flex items-center justify-center">
-                            <button type="button" @click="toggleShoppingPurchased(item)" class="flex items-center justify-center gap-1.5 text-[10px] font-bold cursor-pointer select-none w-full py-1.5 rounded-xl transition-colors duration-200" :class="item.purchased ? 'bg-emerald-500 text-white line-through decoration-white decoration-2 shadow-inner' : 'bg-[#EBF4FF] text-sky-800 border border-[#B6CFE7]'">
-                                <i class="fa-solid" :class="item.purchased ? 'fa-check-circle' : 'fa-circle'"></i>
-                                <span>{{ item.purchased ? '已購入（在最底）' : '標記已購入' }}</span>
+                            <button type="button"
+                                    @click="toggleShoppingPurchased(item)"
+                                    class="flex items-center justify-center gap-1.5 text-[11px] font-bold cursor-pointer select-none w-full py-1.5 rounded-xl transition-colors duration-200"
+                                    :class="item.purchased ? 'bg-emerald-500 text-white line-through decoration-white decoration-2 shadow-inner' : 'bg-[#EBF4FF] text-sky-800 border border-[#B6CFE7]'">
+                                <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-[3px] border-2 leading-none"
+                                      :class="item.purchased ? 'border-white bg-white/20 text-white' : 'border-sky-600 bg-white text-transparent'">
+                                    <i v-if="item.purchased" class="fa-solid fa-check text-[9px]"></i>
+                                </span>
+                                <span>已購入</span>
                             </button>
                         </div>
                     </div>
@@ -854,6 +865,7 @@ createApp({
         let toastTimer = null;
         let saveTimer = null;
         let isApplyingRemoteSnapshot = false;
+        let isCompactingImages = false;
 
         const showToast = (msg) => {
             toastMessage.value = msg;
@@ -1006,6 +1018,68 @@ createApp({
 
         const cloudUsagePercent = computed(() => Math.min(100, Math.round((cloudPayloadBytes.value / FIRESTORE_SAFE_LIMIT_BYTES) * 100)));
         const formatKb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
+
+        const isBase64Image = (val) => typeof val === 'string' && val.startsWith('data:image/');
+
+        const compactAllExistingImages = async (manual = false) => {
+            if (isCompactingImages) return;
+            isCompactingImages = true;
+            if (manual) showToast('正在重新解碼並瘦身既有圖片...');
+
+            let changed = 0;
+
+            for (const item of shoppingList.value) {
+                if (isBase64Image(item.image) && item.image.length > 36 * 1024) {
+                    const nextImg = await smartEncodeImage(item.image, 480, 360, 34 * 1024, 0.78);
+                    if (nextImg.length < item.image.length) {
+                        item.image = nextImg;
+                        changed++;
+                    }
+                }
+            }
+
+            for (const dayKey of Object.keys(dayEvents.value || {})) {
+                const list = dayEvents.value[dayKey] || [];
+                for (const ev of list) {
+                    if (isBase64Image(ev.image) && ev.image.length > 36 * 1024) {
+                        const nextImg = await smartEncodeImage(ev.image, 480, 360, 34 * 1024, 0.78);
+                        if (nextImg.length < ev.image.length) {
+                            ev.image = nextImg;
+                            changed++;
+                        }
+                    }
+                }
+            }
+
+            if (refreshCloudPayloadStats() > FIRESTORE_SAFE_LIMIT_BYTES) {
+                for (const hotel of hotels.value) {
+                    if (isBase64Image(hotel.img) && hotel.img.length > 65 * 1024) {
+                        const nextImg = await smartEncodeImage(hotel.img, 720, 396, 62 * 1024, 0.76);
+                        if (nextImg.length < hotel.img.length) {
+                            hotel.img = nextImg;
+                            changed++;
+                        }
+                    }
+                }
+                if (isBase64Image(bannerImage.value) && bannerImage.value.length > 95 * 1024) {
+                    const nextBanner = await smartEncodeImage(bannerImage.value, 840, 560, 90 * 1024, 0.76);
+                    if (nextBanner.length < bannerImage.value.length) {
+                        bannerImage.value = nextBanner;
+                        changed++;
+                    }
+                }
+            }
+
+            isCompactingImages = false;
+            const finalBytes = refreshCloudPayloadStats();
+
+            if (changed > 0) {
+                flushCloudData();
+                showToast(`已瘦身 ${changed} 張圖片，目前容量 ${formatKb(finalBytes)}`);
+            } else if (manual) {
+                showToast('目前沒有可再瘦身的舊圖片，建議刪除幾張不常用的照片');
+            }
+        };
 
         const flushCloudData = () => {
             if (isApplyingRemoteSnapshot) return;
@@ -1287,7 +1361,6 @@ createApp({
             showToast('🗜️ 正在解壓縮並最佳化畫質...');
             const reader = new FileReader();
             reader.onload = async (event) => {
-                // 裁切前先保留較高解析度，避免裁切時變糊
                 const decodedHighRes = await smartEncodeImage(event.target.result, 1600, 1600, 420 * 1024, 0.88);
                 cropSourceUrl.value = decodedHighRes;
                 cropTargetIndex.value = targetIdx;
@@ -1342,7 +1415,6 @@ createApp({
                 } else if (cropModuleType.value === 'hotel') {
                     canvas.width = 840; canvas.height = 462; maxChars = 95 * 1024; startQuality = 0.84;
                 } else {
-                    // 行程與購物清單卡片：兼顧清晰度與 Firestore 文件容量
                     canvas.width = 560; canvas.height = 420; maxChars = 52 * 1024; startQuality = 0.84;
                 }
 
@@ -1364,7 +1436,6 @@ createApp({
 
                 const finalBase64 = await smartEncodeImage(canvas.toDataURL('image/jpeg', startQuality), canvas.width, canvas.height, maxChars, startQuality);
 
-                // 先暫存舊圖以便容量爆表時還原
                 let prevImage = '';
                 if (cropModuleType.value === 'banner') {
                     prevImage = bannerImage.value;
@@ -1383,7 +1454,6 @@ createApp({
 
                 const totalBytes = refreshCloudPayloadStats();
                 if (totalBytes > FIRESTORE_SAFE_LIMIT_BYTES) {
-                    // 還原避免留下無法同步的破圖
                     if (cropModuleType.value === 'banner') bannerImage.value = prevImage;
                     else if (cropModuleType.value === 'schedule') {
                         formEvent.value.image = prevImage;
@@ -1412,7 +1482,7 @@ createApp({
             sortShoppingListByPurchased();
             scheduleCloudSave(0);
             if (item.purchased) {
-                showToast(`已購入「${item.name || '商品'}」，已移至清單最底`);
+                showToast(`已購入「${item.name || '商品'}」`);
             }
         };
 
@@ -1521,9 +1591,16 @@ createApp({
                     if (parsed.expenses) expenses.value = parsed.expenses;
                     if (parsed.luggageItems) luggageItems.value = parsed.luggageItems;
                     if (parsed.cloudPaidSettlements) cloudPaidSettlements.value = parsed.cloudPaidSettlements;
-                    refreshCloudPayloadStats();
+                    const currentBytes = refreshCloudPayloadStats();
                     isCloudLoaded.value = true;
                     triggerAllResizes();
+                    if (currentBytes > FIRESTORE_SAFE_LIMIT_BYTES && !isCompactingImages) {
+                        setTimeout(() => {
+                            isApplyingRemoteSnapshot = false;
+                            compactAllExistingImages(false);
+                        }, 120);
+                        return;
+                    }
                 } else {
                     isCloudLoaded.value = true;
                     flushCloudData();
@@ -1543,7 +1620,7 @@ createApp({
             draggingShoppingIndex, modalNotes, infoHotelNotes, autoResize, fetchJejuWeather,
             onTransitModeChange, recalculateSegment, getNaverRouteUrl,
             openAddModal, openEditModal, duplicateEvent, duplicateFromModal, saveEvent, confirmDeleteEvent, moveEvent,
-            addShoppingItem, deleteShoppingItem, toggleShoppingPurchased, handleShoppingTouchStart, handleShoppingTouchMove, handleShoppingTouchEnd,
+            addShoppingItem, deleteShoppingItem, toggleShoppingPurchased, compactAllExistingImages, handleShoppingTouchStart, handleShoppingTouchMove, handleShoppingTouchEnd,
             openExpenseModal, saveExpenseItem, deleteExpenseItem, convertCurrency, syncExpenseCurrency,
             getLuggageByCategory, addLuggageItem, deleteLuggageItem, getCategoryEmoji, getCategoryBg, getExpenseBadgeBg, formatNumber, ceilInt: ceilRound6,
             scheduleCloudSave, toggleSettlementPaid, copyShareLink,
